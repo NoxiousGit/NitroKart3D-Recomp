@@ -42,7 +42,7 @@ The Android TSV plan starts with `nitro-launcher<TAB>1` and `dex-sha256<TAB>dige
 2. Start the launcher and import the same compatible IPA. The HD Standard ZIP is optional.
 3. Install an update over the existing app. Android checks the application ID, certificate and version code. Use the signing folder from the Builder that produced the installed APK. Keep the existing installation if Android reports a certificate conflict and locate its original signing key. [Android update requirements](https://developer.android.com/google/play/app-updates)
 
-The device, graphics driver and temperature affect performance. The 120 FPS setting requests a higher frame rate and the available display mode depends on the device.
+Enjoy smooth gameplay at up to 120 FPS, with optional widescreen support on compatible Android devices.
 
 ## Command line
 

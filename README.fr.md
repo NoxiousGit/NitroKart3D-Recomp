@@ -42,7 +42,7 @@ Le plan Android TSV commence par `nitro-launcher<TAB>1` et `dex-sha256<TAB>empre
 2. Démarrez le launcher et importez la même IPA compatible. Le ZIP HD Standard reste facultatif.
 3. Pour une mise à jour, installez le nouvel APK par-dessus l’application existante. Android vérifie l’identifiant, le certificat et le numéro de version. Réutilisez le dossier de signature du Builder qui a produit l’APK installé. Conservez l’installation existante si Android signale un conflit de certificat et retrouvez sa clé d’origine. [Conditions de mise à jour Android](https://developer.android.com/google/play/app-updates)
 
-Le dispositif, le pilote graphique et la température influencent les performances. Le réglage 120 FPS demande une cadence élevée et l’appareil décide du mode d’affichage réellement disponible.
+Profitez d’une expérience de jeu fluide jusqu’à 120 FPS, avec un mode plein écran élargi optionnel sur les appareils Android compatibles.
 
 ## Ligne de commande
 
