@@ -1,3 +1,3 @@
-# Inventory and limitations
+# Distribution
 
-This documentation repository contains `README.md`, `LICENSE`, `.gitattributes`, and `SHA256SUMS.txt`. It contains no executable, source of the game-specific launcher or runtime, asset, archive, save, key, APK, or generated translation. The separately prepared local static-recompiler repository contains the reusable prototype and its documented tests; it is not a complete source release of the port. The release owner approved version 1.0, but has not approved publication. No remote is configured.
+The repository contains documentation. The 2.0 release contains the portable Builder, its source and the optional HD Standard pack. The Builder needs an authorized compatible local IPA. Its runtime source includes touchHLE adaptations under MPL 2.0, as identified in source files and the included license. The game APK, IPA, personal HD pack, generated guest code and signing keys are not included.
