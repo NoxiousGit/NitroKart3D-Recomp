@@ -2,7 +2,7 @@
 
 [Français](README.fr.md) · [Licenses and credits](CREDITS.md)
 
-The portable Windows ZIP is about **561 kB**. With an empty cache, the 1.7.7 profile downloads about **1.75 GB** and retains about **3.68 GB** in the cache. The Java/JNI toolchain alone uses about 1.10 GB of downloads and 2.04 GB of cache space.
+The portable Windows ZIP is about **563 kB**. With an empty cache, the 1.7.7 profile downloads about **1.75 GB** and retains about **3.68 GB** in the cache. The Java/JNI toolchain alone uses about 1.10 GB of downloads and 2.04 GB of cache space.
 
 
 Download the [Windows Builder 3.1, sources, and optional HD Standard](https://github.com/NoxiousGit/NitroKart3D-Recomp/releases/tag/2.0). The Builder translates the supported ARMv6/Thumb executable ahead of time into native ARM64. Gameplay runs through the translated native code and Android compatibility services. The Galaxy S23+ reached approximately 120 frames per second in a measured race segment. The launcher offers widescreen, locally restored icons, and optional HD Standard.

@@ -2,7 +2,7 @@
 
 [English](README.md) · [Licences et crédits](CREDITS.md)
 
-Le ZIP Windows portable pèse environ **561 Ko**. Avec un cache vierge, le profil 1.7.7 télécharge environ **1,75 Go** et conserve environ **3,68 Go** dans le cache. La chaîne Java/JNI seule utilise environ 1,10 Go de téléchargement et 2,04 Go de cache.
+Le ZIP Windows portable pèse environ **563 Ko**. Avec un cache vierge, le profil 1.7.7 télécharge environ **1,75 Go** et conserve environ **3,68 Go** dans le cache. La chaîne Java/JNI seule utilise environ 1,10 Go de téléchargement et 2,04 Go de cache.
 
 
 Téléchargez le [Builder Windows 3.1, ses sources et HD Standard facultatif](https://github.com/NoxiousGit/NitroKart3D-Recomp/releases/tag/2.0). Le Builder traduit à l’avance l’exécutable ARMv6/Thumb pris en charge en ARM64 natif. Le jeu utilise ce code traduit et des services de compatibilité Android. Sur Galaxy S23+, un segment de course a atteint environ 120 images par seconde. Le launcher propose le plein écran élargi, l’icône restaurée localement et le Standard facultatif.
