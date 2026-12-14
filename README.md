@@ -62,3 +62,6 @@ The third argument is the log path. Wait for the Windows process to finish befor
 
 From the extracted source archive, run `.\Build.ps1 -OutputDirectory C:\build\Builder-1.0`. The Windows x64 .NET Framework compiler builds the EXE. `-StandardZip` can also stage a copy of Standard with the published checksum.
 
+## Support the project
+
+If you find this project useful, you can support its development and maintenance on [Ko-fi](https://ko-fi.com/noxiousdev). Contributions support development work only; they do not grant access to games, IPA files or proprietary content.

@@ -62,3 +62,6 @@ Les journaux de préparation `TOOL_PATH`, `LOCAL` et `CACHE` identifient les che
 
 Depuis l’archive des sources extraite, exécutez `.\Build.ps1 -OutputDirectory C:\build\Builder-1.0`. Le compilateur .NET Framework x64 de Windows compile l’EXE. `-StandardZip` accepte facultativement une copie du Standard portant l’empreinte ci-dessus.
 
+## Soutenir le projet
+
+Si ce projet vous est utile, vous pouvez soutenir bénévolement son développement et sa maintenance sur [Ko-fi](https://ko-fi.com/noxiousdev). Les contributions soutiennent uniquement le travail de développement ; elles ne donnent accès à aucun jeu, fichier IPA ou contenu propriétaire.
