@@ -1,5 +1,7 @@
 # NitroKart3D Recomp Builder 1.0
 
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Noxious-434B56?logo=kofi&logoColor=FF5E5B)](https://ko-fi.com/noxiousdev)
+
 [Français](README.fr.md) · [Licenses and credits](CREDITS.md)
 
 The portable Windows ZIP is about **563 kB**. With an empty cache, the IPA 1.7.7 profile downloads about **1.75 GB** and retains about **3.68 GB** in the cache. The Java/JNI toolchain alone uses about 1.10 GB of downloads and 2.04 GB of cache space.
@@ -64,4 +66,4 @@ From the extracted source archive, run `.\Build.ps1 -OutputDirectory C:\build\Bu
 
 ## Support the project
 
-If you find this project useful, you can support its development and maintenance on [Ko-fi](https://ko-fi.com/noxiousdev). Contributions support development work only; they do not grant access to games, IPA files or proprietary content.
+[Ko-fi donations](https://ko-fi.com/noxiousdev) help fund development and maintenance. Donations are optional. Access to the project is the same for everyone, and donations do not include proprietary content.

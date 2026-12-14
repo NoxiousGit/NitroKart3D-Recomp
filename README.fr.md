@@ -64,4 +64,4 @@ Depuis l’archive des sources extraite, exécutez `.\Build.ps1 -OutputDirectory
 
 ## Soutenir le projet
 
-Si ce projet vous est utile, vous pouvez soutenir bénévolement son développement et sa maintenance sur [Ko-fi](https://ko-fi.com/noxiousdev). Les contributions soutiennent uniquement le travail de développement ; elles ne donnent accès à aucun jeu, fichier IPA ou contenu propriétaire.
+Les dons sur [Ko-fi](https://ko-fi.com/noxiousdev) soutiennent le développement et la maintenance. Ils sont facultatifs et ne donnent aucun accès exclusif au projet ni à du contenu propriétaire.
