@@ -1,0 +1,5 @@
+session_gpu_remaining_fonts 158ac 159fc 0
+session_gpu_texts_init 44078 44564 0
+session_gpu_file_destroy_d2 7db96 7dc38 1
+session_gpu_file_destroy_d1 7dc52 7dc5c 1
+session_gpu_copy_luminance_alpha 6c4b2 6c68e 1

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.nitrokart3d.recomp"
+    android:versionCode="129"
+    android:versionName="2.0">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="32" />
+    <application android:label="@string/nitro_app_name" android:icon="@mipmap/nitro_launcher" android:roundIcon="@mipmap/nitro_launcher_round" android:extractNativeLibs="false"
+        android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity android:name="org.nitrokart3d.recomp.BundleActivity" android:exported="true"
+            android:screenOrientation="sensorLandscape" android:theme="@style/NitroLauncherTheme"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden">
+            <meta-data android:name="ifuse.import_vfs" android:value="true" />
+            <meta-data android:name="ifuse.import_movie" android:value="true" />
+            <meta-data android:name="ifuse.wide_screen" android:value="true" />
+            <meta-data android:name="ifuse.hd_experiment" android:value="true" />
+            <meta-data android:name="ifuse.pack_import" android:value="true" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name="org.nitrokart3d.recomp.BundleActivity$MovieActivity"
+            android:exported="false" android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden">
+            <meta-data android:name="android.app.lib_name" android:value="ifuse_startup" />
+        </activity>
+    </application>
+</manifest>
+

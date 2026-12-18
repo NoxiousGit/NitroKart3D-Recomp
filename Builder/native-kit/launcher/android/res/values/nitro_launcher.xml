@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nitro_app_name">Nitro Kart 3D Recomp</string>
+    <color name="nitro_window">#110F12</color>
+    <color name="nitro_icon_plate">#21191E</color>
+    <color name="nitro_accent">#FFA342</color>
+    <style name="NitroLauncherTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/nitro_window</item>
+        <item name="android:colorAccent">@color/nitro_accent</item>
+        <item name="android:statusBarColor">@color/nitro_window</item>
+        <item name="android:navigationBarColor">@color/nitro_window</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

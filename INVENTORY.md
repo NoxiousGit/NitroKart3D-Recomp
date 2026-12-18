@@ -1,3 +1,5 @@
 # Distribution
 
-The repository contains documentation. The 2.0 release contains the portable Builder, its source and the optional HD Standard pack. The Builder needs an authorized compatible local IPA. Its runtime source includes touchHLE adaptations under MPL 2.0, as identified in source files and the included license. The game APK, IPA, personal HD pack, generated guest code and signing keys are not included.
+Game 2.0; Builder 1.1.1; tag `builder-1.1.1`.
+
+Public payload: Windows x64 Builder, matching redistributable sources, SHA256SUMS.txt and bilingual documentation. Original game inputs, personal APKs, signing identities, commercial resources, private HD packs and local skills are excluded. Historical releases remain unchanged.

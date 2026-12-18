@@ -1,9 +1,11 @@
-# Changelog
+# Builder 1.1.1 · game 2.0
 
-## 2.0
+Keeps the complete launcher composition visible until the game takes over, while stopping decorative rendering.
 
-- Native ARM64 ahead-of-time recompilation and local APK generation from the supported IPA.
-- Portable Builder 3.1 with verified dependency downloads, resumption, and persistent local signing.
-- Optional HD Standard 2.0, widescreen, and up to 120 FPS on supported devices.
-- Locally restored launcher icons with a CPU fallback when Vulkan inference fails.
-- Windows and Galaxy S23+ verification is documented within its measured scope.
+# NitroKart3D Recomp · Builder 1.1.1
+
+Builder 1.1.1 adds Living Launcher LL06 and centers Play among the settings where space allows. Game 2.0 retains its native engine and game logic.
+
+Four karts circle the logo on a checkered background. Tap a driver to watch them pull out and pass.
+
+A black intro was observed in an emulator. Physical devices may behave differently.
