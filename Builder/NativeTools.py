@@ -107,5 +107,5 @@ def invoke(builder, operation, stage, source, extra=None, *, env=None, checkpoin
         if not result.is_relative_to(products.resolve()) or not result.is_dir():
             raise RuntimeError("Cached operation result is outside its checkpoint directory")
         return result
-    result, = (entry for entry in (products / "NitroKart3D-Builder-3.1").iterdir() if entry.is_dir())
+    result, = (entry for entry in (products / "NitroKart3D-Builder-1.1.6").iterdir() if entry.is_dir())
     return result

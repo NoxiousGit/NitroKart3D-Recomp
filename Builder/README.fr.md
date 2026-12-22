@@ -1,4 +1,4 @@
-# Builder 1.1.1
+# Builder 1.1.6
 
 Sources Windows x64 du Builder et de la recompilation. Depuis ce dossier, lancer `.\Build.ps1 -OutputDirectory ..\Builder-Windows` dans PowerShell. Le compilateur C# du .NET Framework est utilisé.
 

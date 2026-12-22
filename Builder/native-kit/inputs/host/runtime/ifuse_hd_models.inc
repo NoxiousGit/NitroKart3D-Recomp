@@ -791,6 +791,104 @@ static void hd_podium_draw_report(Graphics *g, unsigned place, const HdSourceDra
         source->indices, source->material, reason);
 }
 
+// The story PSkin has three coloured batches. Reuse the Complete rigid
+// model only on the original story render path and only as a single unit.
+static bool hd_story_guide(Runtime *rt, const uint8_t *indices, unsigned width, unsigned vertices) {
+    Graphics *g = &rt->graphics;
+    const uint32_t *r = rt->guest.r;
+    if (!rt->hd_enabled || !g->hd_models || !g->colors_enabled || !indices ||
+        !g->hd_model || !g->hd_model_batch || g->hd_scene_model || g->hd_hud_kind ||
+        r[0] != GL_TRIANGLES || (r[14] & ~1u) != 0x67974u ||
+        !(vertices == 96 || vertices == 274 || vertices == 281)) return false;
+    uint32_t fp = r[7];
+    for (unsigned i = 1; i <= 3; ++i) {
+        const uint32_t *f = guest_memory(rt, fp, 8);
+        if (!fp || (fp & 3u) || !f) return false;
+        if (i == 3 && (f[1] & ~1u) != 0x20820u) return false;
+        if (i < 3 && (f[0] <= fp || f[0] - fp > 16384)) return false;
+        fp = f[0];
+    }
+    const uint16_t *batch = guest_memory(rt, g->hd_model_batch, 20);
+    const uint32_t *object = guest_memory(rt, g->hd_model, 32);
+    if (!batch || !object || object[0] != 0x8d4b4u) return false;
+    if (vertices != 96) {
+        if (g->guide_mesh != g->hd_model || g->guide_frame != g->presentation_count ||
+            !g->guide_next || width != 2) return false;
+        const bool match = batch[8] == g->guide_next &&
+            ((batch[8] == 3 && vertices == 274 && r[1] == 285 && surface_digest(indices,570) == 0xdd93c722u) ||
+             (batch[8] == 1 && vertices == 281 && r[1] == 30 && surface_digest(indices,60) == 0xd04e7744u));
+        g->guide_next = match && batch[8] == 3 ? 1 : 0;
+        return match;
+    }
+    g->guide_next = 0;
+    if (batch[8] != 2 || width != 1 || r[1] != 96 || surface_digest(indices,96) != 0xeb99eaa5u ||
+        g->client_texture || g->active_texture > GL_TEXTURE0 || g->texcoords_enabled[1] ||
+        !g->texcoords_enabled[0] || g->normals_enabled ||
+        g->vertices.type != GL_FIXED || g->vertices.components != 3 || g->vertices.stride != 12 ||
+        g->texcoords[0].type != GL_FIXED || g->texcoords[0].components != 2 || g->texcoords[0].stride != 8)
+        return false;
+    const int32_t *v = guest_readable_memory(rt,g->vertices.address,281*12);
+    const uint8_t *uv = guest_readable_memory(rt,g->texcoords[0].address,281*8);
+    if (!v || !uv || surface_digest(uv,281*8) != 0x96a35b34u) return false;
+    HdReplacementDraw draw;
+    if (!hd_models_rigid(g->hd_models,"8d6d8bd11e5c0d862fc5f0aa8c21be1c8738d4e1b16156e2fffd9b54c890793c",&draw)
+        || !draw.rgba || !draw.vertices || !draw.indices || draw.index_count != 5250 || draw.vertex_count != 1778)
+        return false;
+    const GLuint atlas = hd_model_atlas(g,&draw,(GLint)rt->hd_texture0);
+    if (!atlas) return false;
+    // Drive the rigid accessory from the current PSkin expression, never a
+    // presentation clock. Weights are continuous across the atlas seams.
+    if (draw.stride != 8*sizeof(float)) return false;
+    const float jaw = fmaxf(-.14f,fminf(.22f,(-41592.f-v[204*3+1])*(.44f/65536.f)));
+    const float left = fmaxf(-.09f,fminf(.09f,(v[96*3+1]-62844.f)*(.42f/65536.f)));
+    const float right = fmaxf(-.09f,fminf(.09f,(v[120*3+1]-62845.f)*(.42f/65536.f)));
+    float *visual = g->guide_vertices;
+    memcpy(visual,draw.vertices,sizeof g->guide_vertices);
+    for (unsigned i=0; i<draw.vertex_count; ++i) {
+        float *point = visual+8*i;
+        const float x=point[0], y=point[1];
+        const float brow = fmaxf(0.f,1.f-fabsf(y-1.48f)*2.f);
+        point[1] += brow*(x<0.f ? left : right) - jaw*fminf(1.f,fmaxf(0.f,(.1f-y)*2.2f));
+    }
+    GLint mode = GL_MODULATE;
+    glGetTexEnviv(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,&mode);
+    glTexEnvx(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_REPLACE);
+    glDisableClientState(GL_COLOR_ARRAY);
+    // The GLES1 translator can fault on glIsEnabled. Both guest state changes are tracked.
+    const GLboolean cull = g->hd_scene_server[1];
+    if (cull) glDisable(GL_CULL_FACE);
+    glBindTexture(GL_TEXTURE_2D,atlas);
+    glVertexPointer(3,GL_FLOAT,(GLsizei)draw.stride,visual);
+    glTexCoordPointer(2,GL_FLOAT,(GLsizei)draw.stride,visual+6);
+    if (!rt->hd_alpha_test) glEnable(GL_ALPHA_TEST);
+    glAlphaFuncx(GL_GEQUAL,32768);
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glTranslatef(0.f,-.81f,.5f);
+    // Enlarge by 50 percent around the midpoint of the mesh height.
+    const float size = .70f*1.50f;
+    glTranslatef(0.f,1.425f*(.70f-size),0.f);
+    glScalef(size,size,size);
+    COMPARE_DRAW(GL_TRIANGLES,0,(GLsizei)draw.index_count,GL_UNSIGNED_SHORT,draw.indices,0);
+    glDrawElements(GL_TRIANGLES,(GLsizei)draw.index_count,GL_UNSIGNED_SHORT,draw.indices);
+    glPopMatrix();
+    glMatrixMode(g->matrix_mode ? g->matrix_mode : GL_MODELVIEW);
+    glAlphaFuncx(g->hd_alpha_function ? g->hd_alpha_function : GL_ALWAYS,g->hd_alpha_reference);
+    if (!rt->hd_alpha_test) glDisable(GL_ALPHA_TEST);
+    glVertexPointer(3,GL_FIXED,12,v);
+    glTexCoordPointer(2,GL_FIXED,8,uv);
+    glEnableClientState(GL_COLOR_ARRAY);
+    glTexEnvx(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,mode);
+    if (cull) glEnable(GL_CULL_FACE);
+    glBindTexture(GL_TEXTURE_2D,rt->hd_texture0);
+    g->guide_mesh = g->hd_model;
+    g->guide_frame = g->presentation_count;
+    g->guide_next = 3;
+    PROFILE_MODEL_COUNT(MODEL_HD_DRAWS,1);
+    return true;
+}
+
+
 static bool hd_draw_replacement(Runtime *rt, const uint8_t *indices, unsigned index_width, uint32_t vertices) {
     Graphics *g = &rt->graphics;
     if (g->hd_model_capture_budget && g->hd_model && !g->hd_scene_model && g->hd_skin_draw_reports < 32) {
@@ -940,6 +1038,8 @@ static bool hd_draw_replacement(Runtime *rt, const uint8_t *indices, unsigned in
         }
         return false;
     }
+    // A pilot without its atlas must keep the original geometry and UVs together.
+    if (source.bones && !replacement.rgba) return false;
     const unsigned draw_state = hd_model_buffer_slot(g, &replacement);
     const unsigned draw_limit = sizeof g->hd_model_draw_state / sizeof *g->hd_model_draw_state;
     if (draw_state == draw_limit || g->hd_model_draw_state[draw_state].rejected) return false;

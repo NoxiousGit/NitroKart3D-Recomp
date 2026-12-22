@@ -57,6 +57,7 @@ int hd_models_draw_at_lod(HdModels *models, uint32_t mesh, const HdSourceDraw *s
                           unsigned lod, int use_normals, HdReplacementDraw *output);
 int hd_models_draw_podium_pilot(HdModels *models, uint32_t mesh, const HdSourceDraw *source,
                                const int32_t *posed, int use_normals, HdReplacementDraw *output);
+int hd_models_rigid(const HdModels *, const char *, HdReplacementDraw *);
 int hd_models_preload_at(const HdModels *models, unsigned index, HdReplacementDraw *output);
 int hd_models_preload_pilot_at(const HdModels *models, unsigned index, HdReplacementDraw *output);
 int hd_models_preload_default_pilot(const HdModels *models, HdReplacementDraw *output);

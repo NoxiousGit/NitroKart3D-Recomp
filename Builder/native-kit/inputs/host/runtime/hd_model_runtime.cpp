@@ -622,6 +622,19 @@ extern "C" HdModels *hd_models_open(const char *directory) {
 
 extern "C" void hd_models_close(HdModels *models) { delete models; }
 
+extern "C" int hd_models_rigid(const HdModels *models, const char *key, HdReplacementDraw *out) {
+    std::array<uint8_t,32> identity{};
+    if (!models || !out || !key || !readIdentity(key,identity)) return 0;
+    for (const auto& entry : models->entries) {
+        if (entry.suppressed || entry.source.bones || !entry.atlas || entry.source.identity != identity) continue;
+        *out = entry.rigid;
+        setDrawAtlas(*out,entry.atlas.get());
+        out->alpha_cutout = entry.alpha_cutout;
+        return 1;
+    }
+    return 0;
+}
+
 extern "C" int hd_models_preload_at(const HdModels *models, unsigned index, HdReplacementDraw *output) {
     if (!models || !output || index >= models->preload.size()) return 0;
     *output = models->preload[index];

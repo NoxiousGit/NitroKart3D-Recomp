@@ -43,7 +43,7 @@ try {
     $files = @('AndroidJava.cs','AndroidPlan.cs','Apk.cs','BinaryRanges.cs','Core.cs','DependencyProfiles.cs',
         'Game.cs','LauncherLogo.cs','MainForm.cs','NativeHost.cs','PipelineTools.cs','PortablePipelines.cs','Program.cs',
         'Standard.cs','ZipDirectory.cs','AndroidProject.py','GameBuild.py','NativeTools.py','restore_ipa_icon.py',
-        'Build.ps1','Publish.ps1','Builder.manifest','LICENSE','THIRD-PARTY.md','README.md','README.fr.md',
+        'Build.ps1','Publish.ps1','Builder.manifest','LICENSE','THIRD-PARTY.md','CREDITS.md','CREDITS.fr.md','README.md','README.fr.md',
         'licenses','aot','native','native-kit')
     foreach ($name in $files) { Copy-Item -LiteralPath (Join-Path $root $name) -Destination $sources -Recurse }
     $portableTarget = Join-Path $sources 'portable'
@@ -51,9 +51,8 @@ try {
     foreach ($name in @('AndroidBuild.cs','ToolCache.cs','ToolSession.cs','LICENSE','fixture')) {
         Copy-Item -LiteralPath (Join-Path $portable $name) -Destination $portableTarget -Recurse
     }
-    New-Package $binary (Join-Path $release 'NitroKart3D-Recomp-Builder-1.1-Windows-x64.zip') $true
-    New-Package $sources (Join-Path $release 'NitroKart3D-Recomp-Builder-1.1-Sources.zip') $false
-    [IO.File]::Copy($standard, (Join-Path $release 'NitroKart3D-HD-Standard-2.0.zip'))
+    New-Package $binary (Join-Path $release 'NitroKart3D-Recomp-Builder-1.1.6-Windows-x64.zip') $true
+    New-Package $sources (Join-Path $release 'NitroKart3D-Recomp-Builder-1.1.6-Sources.zip') $false
     $sums = Get-ChildItem -LiteralPath $release -File | Sort-Object Name | ForEach-Object {
         (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $_.Name
     }

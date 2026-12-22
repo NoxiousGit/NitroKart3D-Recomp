@@ -40,8 +40,8 @@ final class GraphicsPackStore {
     private static final int MAX_ENTRIES = 1024;
     private static final int MAX_MANIFEST = 192 << 10;
     private static final int MAX_UNIFIED_ENTRIES = 1280;
-    private static final int MAX_UNIFIED_MANIFEST = 256 << 10;
-    private static final long MAX_UNIFIED_TOTAL = 896L << 20;
+    private static final int MAX_UNIFIED_MANIFEST = 264 << 10;
+    private static final long MAX_UNIFIED_TOTAL = 912L << 20;
     private static final String REMOVED = "removed";
     private static final Pattern SHA = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern GENERATION = Pattern.compile("[0-9a-f-]{36}");

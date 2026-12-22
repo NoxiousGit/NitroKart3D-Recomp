@@ -367,6 +367,8 @@ typedef struct {
     GLuint hd_fairy_rail_texture;
     bool hd_fairy_rail_submitted;
     uint32_t hd_mask_mesh, hd_mask_frame;
+    uint32_t guide_mesh, guide_frame, guide_next;
+    float guide_vertices[1778*8];
     unsigned hd_mask_next_material;
     bool hd_scene_model;
     uint32_t hd_model_capture_budget;
@@ -440,8 +442,9 @@ typedef struct {
     int hud_shift;
     bool results_anchor_logged;
     bool podium_anchor_logged;
-    int podium_confirm_offset;
-    DisplayControlBounds podium_confirm_bounds;
+    int podium_confirm_offset, pending_confirm_offset;
+    int story_lap_left, presented_story_lap_left;
+    DisplayControlBounds podium_confirm_bounds, pending_confirm_bounds;
     uint32_t menu_frame_width_address;
     GLint view_x, view_y;
     GLsizei view_width, view_height;
@@ -459,12 +462,7 @@ typedef struct {
 #endif
 #endif
 #if GUEST_WORLD_SKY_ANGLES
-    uint32_t sky_azimuth, sky_object;
-    unsigned sky_sampled_octants[3];
-    unsigned sky_angular_strips;
-    GLfixed sky_translation, sky_vertical_translation, sky_scale_x, sky_scale_y;
-    GLfixed sky_focal_x, sky_focal_y, sky_projection_x, sky_projection_y;
-    GLfixed sky_world_x[3], sky_world_z[3];
+    uint32_t sky_object;
     GLenum active_texture;
 #endif
 #if GUEST_VIEW_DEPTH_TEST_COURSE
@@ -522,6 +520,8 @@ typedef struct {
     GLuint bound_fbo, bound_rbo, drawable_fbo, color_rbo, depth_rbo;
     GLenum depth_format;
     int presentation_texture_width, presentation_texture_height;
+    unsigned grid_age;
+    bool grid_cached, grid_outlier;
 #endif
 #if GUEST_HAS_GLYPH_RENDER
     GuestVertexArray colors;
@@ -648,7 +648,7 @@ typedef struct {
     const uint8_t *hd_pack;
     size_t hd_pack_size;
     bool hd_asset_attempted;
-    GLuint hd_texture0, hd_minimap_texture, hd_hud_icons, hd_cutout_name;
+    GLuint hd_texture0, hd_minimap_texture, hd_hud_icons, hd_cutout_name, hd_story_soft[2];
     GLuint hd_font_textures[7];
     unsigned hd_font_draw_logged, hd_icon_draw_logged;
     GLenum hd_blend_src, hd_blend_dst;
@@ -1364,17 +1364,20 @@ static bool sky_viewport_edges(const GLfixed source[][3], unsigned rows, GLfixed
     return true;
 }
 
-static bool draw_angular_sky(Runtime *rt, unsigned unit, unsigned strip, int phase) {
+// Fuse projects affine strips in their own coordinate system. Keep the
+// guest UV gradient, translation and texture matrix even on the extra sides.
+static bool extend_sky(Runtime *rt, unsigned unit, unsigned strip) {
     Graphics *g = &rt->graphics;
     const GuestVertexArray *vertices = &g->vertices;
     const GuestVertexArray *uv = &g->texcoords[unit];
-    if (g->sky_focal_x <= 0 || g->sky_focal_y <= 0 || g->sky_scale_x <= 0 || g->sky_scale_y <= 0 ||
+    if (vertices->type != GL_FIXED || vertices->components != 3 ||
+        uv->type != GL_FIXED || uv->components != 2 ||
         vertices->stride != 3 * sizeof(GLfixed) ||
         uv->stride != 2 * sizeof(GLfixed) || g->colors_enabled || g->texcoords_enabled[unit ^ 1u]) return false;
 #ifdef GUEST_FRAME_GL_NORMALS
     if (g->normals_enabled) return false;
 #endif
-    enum { source_columns = 17, max_columns = source_columns + 2, max_rows = 4 };
+    enum { source_columns = 2, max_columns = source_columns + 2, max_rows = 4 };
     const unsigned source_first = strip == 2 ? 8 : 0;
     const unsigned rows = strip == 1 ? 4 : 3;
     const unsigned source_count = source_first + 2 * rows;
@@ -1398,12 +1401,8 @@ static bool draw_angular_sky(Runtime *rt, unsigned unit, unsigned strip, int pha
             pad_right |= right[row] > x_right;
         }
     }
+    if (!pad_left && !pad_right) return false; // Submit the original draw untouched.
     const unsigned columns = source_columns + pad_left + pad_right;
-#ifdef IFUSE_GRAPHICS_PROBE
-    if (g->probe.draw)
-        fprintf(g->probe.draw, "sky viewport strip=%u original-x=%d,%d padding left=%d right=%d\n",
-                strip, x_left, x_right, pad_left, pad_right);
-#endif
     GLfixed positions[max_rows * max_columns][3], texcoords[max_rows * max_columns][2];
     GLubyte triangles[(max_rows - 1) * (max_columns - 1) * 6];
     for (unsigned col = 0; col < columns; ++col) {
@@ -1411,21 +1410,15 @@ static bool draw_angular_sky(Runtime *rt, unsigned unit, unsigned strip, int pha
             GLfixed x;
             if (pad_right && col == 0) x = right[row];
             else if (pad_left && col == columns - 1) x = left[row];
-            else x = x_right + (GLfixed)(((int64_t)x_left - x_right) * (col - pad_right) / (source_columns - 1));
-            const double camera_x = (((double)x + g->sky_translation) * g->sky_scale_x / 65536.0 +
-                                     g->sky_projection_x) / g->sky_focal_x;
+            else x = col == (unsigned)pad_right ? x_right : x_left;
             const unsigned dst = row * columns + col, src = 2 * row;
-            const double camera_y = (((double)source[src][1] + g->sky_vertical_translation) *
-                                     g->sky_scale_y / 65536.0 + g->sky_projection_y) / g->sky_focal_y;
-            const double world_x = camera_x * g->sky_world_x[0] + camera_y * g->sky_world_x[1] - g->sky_world_x[2];
-            const double world_z = camera_x * g->sky_world_z[0] + camera_y * g->sky_world_z[1] - g->sky_world_z[2];
-            const int longitude = (int)lround(atan2(-world_x, -world_z) * (65536.0 / (2.0 * M_PI)));
-            // Unwrap around the forward axis so triangles never interpolate across the panorama seam.
-            const int delta = (int)((uint32_t)(longitude - (int)g->sky_azimuth + 32768) & 65535u) - 32768;
+            const double du = (double)source_uv[src][0] - source_uv[src+1][0];
+            const double u = source_uv[src+1][0] + du * ((double)x - x_left) / ((double)x_right - x_left);
+            if (!(u >= INT32_MIN && u <= INT32_MAX)) return false;
             positions[dst][0] = x;
             positions[dst][1] = source[src][1];
             positions[dst][2] = source[src][2];
-            texcoords[dst][0] = phase + delta;
+            texcoords[dst][0] = (GLfixed)lround(u);
             texcoords[dst][1] = source_uv[src][1];
         }
     }
@@ -1449,23 +1442,17 @@ static bool draw_angular_sky(Runtime *rt, unsigned unit, unsigned strip, int pha
     glVertexPointer(3, GL_FIXED, 0, original_positions);
     glTexCoordPointer(2, GL_FIXED, 0, original_uv);
     if (unit != g->client_texture) glClientActiveTexture(GL_TEXTURE0 + g->client_texture);
-    if (!(g->sky_angular_strips & (1u << strip))) {
-        g->sky_angular_strips |= 1u << strip;
-        __android_log_print(ANDROID_LOG_INFO, TAG, "sky world ray strip=%u focal_x=%d scale_x=%d columns=%u",
-                            strip, g->sky_focal_x, g->sky_scale_x, (unsigned)columns);
-    }
     return true;
 }
 
-static bool draw_world_sky(Runtime *rt, GLenum mode, GLsizei count, uint32_t indices, const uint8_t *source) {
+static bool draw_world_sky(Runtime *rt, uint32_t indices) {
     Graphics *g = &rt->graphics;
     if (g->drawable_height <= g->height) return false;
     unsigned strip;
-    int repeats, yaw_speed;
     switch (indices) {
-    case GUEST_WORLD_SKY_SINGLE_INDICES: strip = 0; repeats = 3; yaw_speed = 4; break;
-    case GUEST_WORLD_SKY_BOTTOM_INDICES: strip = 1; repeats = 4; yaw_speed = 0; break;
-    case GUEST_WORLD_SKY_TOP_INDICES: strip = 2; repeats = 4; yaw_speed = 3; break;
+    case GUEST_WORLD_SKY_SINGLE_INDICES: strip = 0; break;
+    case GUEST_WORLD_SKY_BOTTOM_INDICES: strip = 1; break;
+    case GUEST_WORLD_SKY_TOP_INDICES: strip = 2; break;
     default: return false;
     }
     GLenum unit = GL_TEXTURE0;
@@ -1475,37 +1462,7 @@ static bool draw_world_sky(Runtime *rt, GLenum mode, GLsizei count, uint32_t ind
         ++unit;
     }
     if (unit - GL_TEXTURE0 >= sizeof g->texcoords / sizeof *g->texcoords) return false;
-    const GLenum active = g->active_texture ? g->active_texture : GL_TEXTURE0;
-    if (unit != active) glActiveTexture(unit);
-    const int yaw = (int)g->sky_azimuth;
-    // Remove the original camera shift while preserving independent animation.
-    const int animation = yaw_speed ? g->sky_translation / 2 - yaw * yaw_speed : 0;
-    const int32_t offset = yaw + animation - 32768 - g->sky_translation / (2 * repeats);
-    const unsigned octant = ((g->sky_azimuth + 4096u) >> 13) & 7u;
-    const unsigned mask = 1u << octant;
-    if (!(g->sky_sampled_octants[strip] & mask)) {
-        g->sky_sampled_octants[strip] |= mask;
-        GLint texture = 0;
-        glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
-        __android_log_print(ANDROID_LOG_INFO, TAG,
-                            "sky draw yaw=%u/65536 translate=%d phase=%u repeat=%d strip=%u unit=%u texture=%d",
-                            g->sky_azimuth, g->sky_translation, (uint32_t)(yaw + animation) & 65535u,
-                            repeats, strip, unit - GL_TEXTURE0, texture);
-    }
-    if (!draw_angular_sky(rt, unit - GL_TEXTURE0, strip, (yaw + animation) & 65535u)) {
-        glMatrixMode(GL_TEXTURE);
-        glPushMatrix();
-        glTranslatex((GLfixed)((uint32_t)offset & 65535u), 0, 0);
-        glScalex((65536 + repeats / 2) / repeats, 65536, 65536);
-        glMatrixMode(g->matrix_mode ? g->matrix_mode : GL_MODELVIEW);
-        COMPARE_DRAW(mode, 0, count, GL_UNSIGNED_BYTE, source, 0);
-        glDrawElements(mode, count, GL_UNSIGNED_BYTE, source);
-        glMatrixMode(GL_TEXTURE);
-        glPopMatrix();
-        glMatrixMode(g->matrix_mode ? g->matrix_mode : GL_MODELVIEW);
-    }
-    if (unit != active) glActiveTexture(active);
-    return true;
+    return extend_sky(rt, unit - GL_TEXTURE0, strip);
 }
 #endif
 
@@ -1742,7 +1699,7 @@ typedef struct {
 // Opaque bounds of the twelve 256x256 map textures. Origins come from the guest's mapofsTbl.
 static const MinimapBounds minimap_bounds[] = {
     { 700, 650,  10, 11, 100, 138}, {110, 1450,  5,  9, 144, 117}, {1130, 730,  2, 14, 118, 186},
-    { 500, 550,  17, 23,  83,  62}, {370,  160,  4,  9, 186, 156}, {  50,   0,  4,  9, 233, 212},
+    { 500, 550,  17, 23,  83,  62}, {370,   10,  4,  9, 186, 156}, {  50,   0,  4,  9, 233, 212},
     { 400, 250,   6,  3, 149, 161}, {750,  350,  2,  4, 170, 103}, { 200, 220,  4, 11, 165, 176},
     { 260,-280,  52,  2, 172, 256}, {340,  110,  3,  2, 173, 181}, { 220,-110, 18,  3, 131, 204},
 };
@@ -1764,7 +1721,10 @@ static void load_minimap_projection(const Graphics *g, const GLfixed *matrix) {
 
 static void begin_minimap(Runtime *rt, uint32_t address) {
     Graphics *g = &rt->graphics;
-    if (!g->expand_view || g->drawable_height <= g->height ||
+    // The guest also pans and clips the map in its 3:2 viewport.
+    // Use the shared map/marker transform there, without widening that viewport.
+    if (g->drawable_height < g->height ||
+        (g->drawable_height > g->height && !g->expand_view) ||
         g->view_width != g->width || g->view_height != g->drawable_height)
         return;
     const int32_t *map = guest_memory(rt, address, 11u * sizeof *map);
@@ -1922,8 +1882,8 @@ static bool adaptive_confirmation_quad(Runtime *rt, const uint32_t r[16], int *s
                                     g->surface_insets.right, g->hud_cutouts, g->hud_cutout_count, footprint, true);
         const int edge = g->height + margin - inset;
         target_x = edge - width / 2;
-        g->podium_confirm_bounds = (DisplayControlBounds){edge - width, top, edge, bottom};
-        g->podium_confirm_offset = target_x - center_x;
+        g->pending_confirm_bounds = (DisplayControlBounds){edge - width, top, edge, bottom};
+        g->pending_confirm_offset = target_x - center_x;
     } else {
         const DisplayControlBounds target = adaptive_results_bounds(g);
         target_x = (target.left + target.right) / 2;
@@ -2096,43 +2056,7 @@ void guest_trace(uint32_t site, uint32_t r0, uint32_t r1, uint32_t r2, uint32_t 
         site == GUEST_WORLD_SKY_SCALE || site == GUEST_WORLD_SKY_BOTTOM_SHIFT || site == GUEST_WORLD_SKY_TOP_SHIFT) {
         Runtime *rt = trace_runtime;
         if (!rt || rt->graphics.drawable_height <= rt->graphics.height) return;
-        Graphics *g = &rt->graphics;
-        if (site == GUEST_WORLD_SKY_BEGIN) {
-            g->sky_scale_x = g->sky_scale_y = 65536;
-            g->sky_focal_x = 0;
-            const uint32_t *base = guest_memory(rt, r1, sizeof *base);
-            const uint32_t *stacks = base ? guest_memory(rt, *base + 0xd64u, 4 * sizeof *stacks) : NULL;
-            if (stacks && stacks[0] && stacks[2] && (stacks[1] & 255u) < 16u && (stacks[3] & 255u) < 16u) {
-                const GLfixed *view = guest_memory(rt, stacks[0] + 0x44u * (stacks[1] & 255u),
-                                                   16 * sizeof *view);
-                const GLfixed *projection = guest_memory(rt, stacks[2] + 0x44u * (stacks[3] & 255u),
-                                                         16 * sizeof *projection);
-                // Capture the course camera before Skydome replaces it with the identity.
-                if (view && projection && projection[11] == -65536 && projection[15] == 0) {
-                    g->sky_focal_x = projection[0];
-                    g->sky_focal_y = projection[5];
-                    g->sky_projection_x = projection[8];
-                    g->sky_projection_y = projection[9];
-                    memcpy(g->sky_world_x, view, sizeof g->sky_world_x);
-                    memcpy(g->sky_world_z, view + 8, sizeof g->sky_world_z);
-                }
-            }
-            if (g->sky_object != r0) {
-                g->sky_object = r0;
-                g->sky_angular_strips = 0;
-                memset(g->sky_sampled_octants, 0, sizeof g->sky_sampled_octants);
-            }
-        } else if (site == GUEST_WORLD_SKY_ANGLES) {
-            const uint32_t *azimuth = guest_memory(rt, sp + 0x18u, sizeof *azimuth);
-            if (!azimuth) return;
-            g->sky_azimuth = *azimuth & 65535u;
-        } else if (site == GUEST_WORLD_SKY_SCALE) {
-            g->sky_scale_x = (GLfixed)r1;
-            g->sky_scale_y = (GLfixed)r2;
-        } else {
-            g->sky_translation = (GLfixed)r1;
-            g->sky_vertical_translation = (GLfixed)r2;
-        }
+        if (site == GUEST_WORLD_SKY_BEGIN) rt->graphics.sky_object = r0;
         return;
     }
 #endif
@@ -3558,50 +3482,7 @@ void ANativeActivity_onCreate(ANativeActivity *activity, void *saved_state, size
                         rt->graphics.hd_diagnostic_skin_vbo ? "on" : "off");
 #endif
 #endif
-    model_size = snprintf(hud_path, sizeof hud_path, "%s/hd-lod1-baseline.request", activity->internalDataPath);
-    rt->graphics.hd_lod_baseline = model_size > 0 && (size_t)model_size < sizeof hud_path && access(hud_path, F_OK) == 0;
-#ifdef IFUSE_HYBRID_CANDIDATE
-    rt->graphics.hd_lod_baseline = false;
-#endif
-    model_size = snprintf(hud_path, sizeof hud_path, "%s/hd-copy-present.request", activity->internalDataPath);
-    rt->graphics.hd_copy_present = model_size > 0 && (size_t)model_size < sizeof hud_path && access(hud_path, F_OK) == 0;
-    model_size = snprintf(hud_path, sizeof hud_path, "%s/hd-model-capture.request", activity->internalDataPath);
-    if (rt->hd_enabled && model_size > 0 && (size_t)model_size < sizeof hud_path && access(hud_path, F_OK) == 0) {
-        rt->graphics.hd_model_capture_requested = true;
-        rt->graphics.hd_model_capture_budget = HD_MODEL_CAPTURE_LIMIT;
-    }
-    model_size = snprintf(hud_path, sizeof hud_path, "%s/hd-scene-capture.request", activity->internalDataPath);
-    rt->graphics.hd_capture_scene_models = model_size > 0 && (size_t)model_size < sizeof hud_path && access(hud_path, F_OK) == 0;
-#ifdef IFUSE_GRAPHICS_PROBE
-    model_size = snprintf(hud_path, sizeof hud_path, "%s/hd-vehicle-trace.request", activity->internalDataPath);
-    if (rt->hd_enabled && model_size > 0 && (size_t)model_size < sizeof hud_path && unlink(hud_path) == 0) {
-        model_size = snprintf(hud_path, sizeof hud_path, "%s/hd-vehicle-trace.tsv", activity->internalDataPath);
-        if (model_size > 0 && (size_t)model_size < sizeof hud_path) {
-            rt->graphics.hd_vehicle_trace = fopen(hud_path, "w");
-            if (rt->graphics.hd_vehicle_trace) {
-                setvbuf(rt->graphics.hd_vehicle_trace, NULL, _IOLBF, 0);
-                fputs("frame\ttick\tcart\tslot\tindices\tbones\tcenter_valid\tx_q16\ty_q16\tz_q16\tspin_q16\tsteer_q16\tscale_q16\tspeed_q16\tforce_brake\tstate_before\tstate_after\tposed_hash\n",
-                      rt->graphics.hd_vehicle_trace);
-            }
-        }
-    }
-#endif
-    int hud_size = snprintf(hud_path, sizeof hud_path, "%s/hd-upload-trace.request", activity->internalDataPath);
-    rt->hd_upload_trace = hud_size > 0 && (size_t)hud_size < sizeof hud_path && access(hud_path, F_OK) == 0;
-    hud_size = snprintf(hud_path, sizeof hud_path, "%s/hd-hud-baseline", activity->internalDataPath);
-    rt->graphics.hd_hud_baseline = hud_size > 0 && (size_t)hud_size < sizeof hud_path && access(hud_path, F_OK) == 0;
-    hud_size = snprintf(hud_path, sizeof hud_path, "%s/hd-hud-motion.request", activity->internalDataPath);
-    if (hud_size > 0 && (size_t)hud_size < sizeof hud_path && access(hud_path, F_OK) == 0) {
-        hud_size = snprintf(hud_path, sizeof hud_path, "%s/hd-hud-motion.tsv", activity->internalDataPath);
-        if (hud_size > 0 && (size_t)hud_size < sizeof hud_path) {
-            FILE *trace = fopen(hud_path, "w");
-            if (trace) {
-                setvbuf(trace, NULL, _IOLBF, 0);
-                fputs("frame\tns\tkind\tx_original\ty_original\tx_render\ty_render\tfraction_q16\tguest_updates\n", trace);
-                rt->graphics.hd_hud_trace = trace;
-            }
-        }
-    }
+    // No capture, baseline overrides or diagnostic request files in distributed builds.
 #endif
 #ifdef IFUSE_VISIBILITY_TEST
     char test_path[1024];

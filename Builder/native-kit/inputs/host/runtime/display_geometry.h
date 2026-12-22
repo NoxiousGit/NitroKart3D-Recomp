@@ -36,6 +36,11 @@ typedef struct {
     int32_t left, top, right, bottom;
 } DisplayControlBounds;
 
+// Native landscape footprint measured inward from the right HUD edge.
+static inline DisplayControlBounds display_lap_group(void) {
+    return (DisplayControlBounds){0, 276, 76, 320};
+}
+
 static inline DisplayControlBounds display_control_bounds(int width, int height, unsigned control) {
     if (control == DISPLAY_PAUSE)
         return (DisplayControlBounds){0, height - 46, 48, height};
@@ -188,7 +193,7 @@ static inline DisplayMinimap display_minimap(int logical_width, int logical_heig
                                                                 0, 0, DISPLAY_BOTTOM_ITEM);
     const int available_height = item.top + offset.y - top - 2 * padding;
     const int available_width = drawable_width / 4 - right_inset;
-    if (drawable_width <= logical_width || available_height <= 0 || available_width <= 0 ||
+    if (drawable_width < logical_width || available_height <= 0 || available_width <= 0 ||
         texture_span <= 0 || map_width <= 0 || map_height <= 0)
         return (DisplayMinimap){0};
     int32_t scale = (int32_t)((int64_t)2 * (logical_height / 4) * 65536 / texture_span);

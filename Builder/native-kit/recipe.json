@@ -110,7 +110,7 @@
       "sha256": "d5d35ddefe9ae0245280fda1b4f52491d428e84782e46b7b5f96aa305576c515"
     },
     "host/runtime/display_geometry.h": {
-      "sha256": "51d412e189062c52b75fc022db0834a78f0e4255bf2e91bdcaa9239d05ca77a7"
+      "sha256": "6ba2cec7a2705068e071ae47f2bde9ffcf9d3ab4d2b22d01f33d3678a6a9c5ea"
     },
     "host/runtime/hd_course_detail_catalog.h": {
       "sha256": "025424ba666ff4742f579693e567521b5720babbaaa92aa16df2770f5cf59856"
@@ -119,10 +119,10 @@
       "sha256": "5dcebb4e5915d3c6d7219333ab78583432f933d216fe66de8d338fea874bcd13"
     },
     "host/runtime/hd_model_runtime.cpp": {
-      "sha256": "4bf8bdb03a2e7e6e53949007ef94b9b6f00d52e6de98963c6db4e9c672fde779"
+      "sha256": "e71b60c4c6286c4c3c2f4a23044310601f81ef48cb586d883b98a1a969bc549e"
     },
     "host/runtime/hd_model_runtime.h": {
-      "sha256": "60ddef0ba04f86a61c1e41b94c619807ecd357f4b6dbd47be623df787a6535da"
+      "sha256": "5531dba6916ed816dad5c6a4124a2120b69ce430062acaaee6e1e68477d1c82e"
     },
     "host/runtime/hd_original_clock.h": {
       "sha256": "5982f8fe033f226db83f89248d7188f29d47b195a4da98587a4ed4e269ff7705"
@@ -140,13 +140,13 @@
       "sha256": "3d4abed7d32af8b7500251a82b5a0b2081c40771d661304006fd6fa49003239d"
     },
     "host/runtime/ifuse_adaptive_controls.inc": {
-      "sha256": "b3250ed25b614fc6e9d75a1e6e840641905e5f9644b13f643abc8e128d10945d"
+      "sha256": "72821d913cbde71b8c5145e468b0d5c4d6541ab6fdd648e8b92e465ad5794df4"
     },
     "host/runtime/ifuse_audio_queue.inc": {
       "sha256": "b23e31890ba2417b782a9db22b68aaa0aa828b5e99fc5c1cf60aba594b19d9b1"
     },
     "host/runtime/ifuse_eagl.inc": {
-      "sha256": "ab56977980788d468150f1c19260b69ff8b9d559baad61f8ccfb7550eea1656b"
+      "sha256": "6bfd67e941564d4c9930d9af4c809c781cd9a12f38c7bd8835df0419a0156b55"
     },
     "host/runtime/ifuse_frame_timer.h": {
       "sha256": "6568667e68f104b95f8285d52a328d1c07f4d9889842627cd18293f92633caaa"
@@ -155,7 +155,7 @@
       "sha256": "ba6f9bcf26b49bf0342fe3bc501008a690b63439ebbf9c0346775f07229bacdf"
     },
     "host/runtime/ifuse_graphics_probe.inc": {
-      "sha256": "b28bdacb27b8c8847eadee0dce3f8df51ed598401ad8afb76509e2be8cb4b95f"
+      "sha256": "961771e8912be0ff5f1e7054e3dfa5243739df83913631b95db48bcc56c39474"
     },
     "host/runtime/ifuse_hd_atc.inc": {
       "sha256": "bb83bb5a2bc186f617dcf784da2e3f581fcde34f12713f929412c1e9671724fd"
@@ -164,7 +164,7 @@
       "sha256": "53cb226c070a5d8f34d496d5e4d63163bd34bb7f1339b75de0b393544b69fee6"
     },
     "host/runtime/ifuse_hd_models.inc": {
-      "sha256": "0c366f5c33fd8a3a54fce25a0b663b457b50d140f92909d6651b06ac252f4b7c"
+      "sha256": "e30eeeaae24b461bcb2d7ec87bdc75800c32648474aaa544de1b92bbcf409a0e"
     },
     "host/runtime/ifuse_hd_msaa.inc": {
       "sha256": "9ab004ae0fbb023f1a64b21d1b2beacbc1f6be3659036cfad04d47222c5dc781"
@@ -197,15 +197,15 @@
       "sha256": "9a900ee4c77873385c32be0e8305b10c9e6178d5fd3acb46b605995378586f8c"
     },
     "host/runtime/objc_startup_runtime.c": {
-      "sha256": "30e4a857562c94380a438643178dcb2d157e0c5203a5f44290ae22ef4f956f31"
+      "sha256": "d625031ee96cef5a0320d0da1965de2e495ed575c129ab5cbb7154d370e242a3"
     }
   },
   "host": [
     "nitro-native-host\t2",
     "catalog\truntime/catalog.json\td5d35ddefe9ae0245280fda1b4f52491d428e84782e46b7b5f96aa305576c515",
     "object\truntime/model_visual_override.cpp\t2ff3ba36e570a776b1698a4c8e4b7202b132e4c22c0ac3d02ca5f97264f9433e",
-    "object\truntime/hd_model_runtime.cpp\t9584bf9b614b38246a8fbd462a34b512bd2577eac4804d3d0933d2b42b355cce",
-    "object\truntime/objc_startup_runtime.c\tb3528f82fa89b32d8a174b74b33d2389306597317db42f328b49c8c602d8095b",
+    "object\truntime/hd_model_runtime.cpp\tc7b43e1c8022817141a91b2e4f962137d85bfccbf75fa879d9e1eae6b4c4a46d",
+    "object\truntime/objc_startup_runtime.c\taaea73247b1981a1a72fa42c24d617779325b5120bc11485933282bf60289b17",
     "define\truntime/objc_startup_runtime.c\tIFUSE_GRAPHICS_PROBE",
     "define\truntime/objc_startup_runtime.c\tIFUSE_GRAPHICS_MENU",
     "define\truntime/objc_startup_runtime.c\tIFUSE_HD_EXPERIMENT",
@@ -214,25 +214,25 @@
     "define\truntime/objc_startup_runtime.c\tIFUSE_HD_STABILISATION",
     "define\truntime/objc_startup_runtime.c\tIFUSE_SCENE_CADENCE",
     "define\truntime/objc_startup_runtime.c\tIFUSE_ADAPTIVE_CORNER_XY",
-    "header\truntime/display_geometry.h\t51d412e189062c52b75fc022db0834a78f0e4255bf2e91bdcaa9239d05ca77a7",
+    "header\truntime/display_geometry.h\t6ba2cec7a2705068e071ae47f2bde9ffcf9d3ab4d2b22d01f33d3678a6a9c5ea",
     "header\truntime/hd_course_detail_catalog.h\t025424ba666ff4742f579693e567521b5720babbaaa92aa16df2770f5cf59856",
     "header\truntime/hd_hud_math.h\t5dcebb4e5915d3c6d7219333ab78583432f933d216fe66de8d338fea874bcd13",
-    "source\truntime/hd_model_runtime.cpp\t4bf8bdb03a2e7e6e53949007ef94b9b6f00d52e6de98963c6db4e9c672fde779",
-    "header\truntime/hd_model_runtime.h\t60ddef0ba04f86a61c1e41b94c619807ecd357f4b6dbd47be623df787a6535da",
+    "source\truntime/hd_model_runtime.cpp\te71b60c4c6286c4c3c2f4a23044310601f81ef48cb586d883b98a1a969bc549e",
+    "header\truntime/hd_model_runtime.h\t5531dba6916ed816dad5c6a4124a2120b69ce430062acaaee6e1e68477d1c82e",
     "header\truntime/hd_original_clock.h\t5982f8fe033f226db83f89248d7188f29d47b195a4da98587a4ed4e269ff7705",
     "header\truntime/hd_scene_batch_selection.h\t9028bc15187e361f6e07a682edde05a5c2b9307a1230f7d4ba0d16925654b078",
     "header\truntime/hd_skin_retarget.hpp\td432ad1f8e4fce548a2be0a5d7b56e64e9b85ac1c965331ab0f98363574bb524",
     "header\truntime/hd_transfer_digest.h\tfb423fc209b07b00314dd447054860557f7e948de07d469694be66a61e267682",
     "header\truntime/hd_vehicle_lod.h\t3d4abed7d32af8b7500251a82b5a0b2081c40771d661304006fd6fa49003239d",
-    "header\truntime/ifuse_adaptive_controls.inc\tb3250ed25b614fc6e9d75a1e6e840641905e5f9644b13f643abc8e128d10945d",
+    "header\truntime/ifuse_adaptive_controls.inc\t72821d913cbde71b8c5145e468b0d5c4d6541ab6fdd648e8b92e465ad5794df4",
     "header\truntime/ifuse_audio_queue.inc\tb23e31890ba2417b782a9db22b68aaa0aa828b5e99fc5c1cf60aba594b19d9b1",
-    "header\truntime/ifuse_eagl.inc\tab56977980788d468150f1c19260b69ff8b9d559baad61f8ccfb7550eea1656b",
+    "header\truntime/ifuse_eagl.inc\t6bfd67e941564d4c9930d9af4c809c781cd9a12f38c7bd8835df0419a0156b55",
     "header\truntime/ifuse_frame_timer.h\t6568667e68f104b95f8285d52a328d1c07f4d9889842627cd18293f92633caaa",
     "header\truntime/ifuse_graphics_menu.inc\tba6f9bcf26b49bf0342fe3bc501008a690b63439ebbf9c0346775f07229bacdf",
-    "header\truntime/ifuse_graphics_probe.inc\tb28bdacb27b8c8847eadee0dce3f8df51ed598401ad8afb76509e2be8cb4b95f",
+    "header\truntime/ifuse_graphics_probe.inc\t961771e8912be0ff5f1e7054e3dfa5243739df83913631b95db48bcc56c39474",
     "header\truntime/ifuse_hd_atc.inc\tbb83bb5a2bc186f617dcf784da2e3f581fcde34f12713f929412c1e9671724fd",
     "header\truntime/ifuse_hd_hud_motion.inc\t53cb226c070a5d8f34d496d5e4d63163bd34bb7f1339b75de0b393544b69fee6",
-    "header\truntime/ifuse_hd_models.inc\t0c366f5c33fd8a3a54fce25a0b663b457b50d140f92909d6651b06ac252f4b7c",
+    "header\truntime/ifuse_hd_models.inc\te30eeeaae24b461bcb2d7ec87bdc75800c32648474aaa544de1b92bbcf409a0e",
     "header\truntime/ifuse_hd_msaa.inc\t9ab004ae0fbb023f1a64b21d1b2beacbc1f6be3659036cfad04d47222c5dc781",
     "header\truntime/ifuse_hd_scene_registry.inc\t15a2a8abce0fbbc6435e3932b3b3cea27090a667bc030849605f615b91209885",
     "header\truntime/ifuse_heap.h\t1e0a90640c0a2996167ce7796101f60df8915628bf06e93b7419620dc4456a59",
@@ -245,7 +245,7 @@
     "header\truntime/include/ifuse_bindings.h\t331c9168383bdf4f94891b7a8dc1b2337c2fc5dcc835e843f726069624f780b8",
     "source\truntime/model_visual_override.cpp\tfbf6918c3811503854af80e808fb732c38d1796341bcec78ac1d05e79761ae17",
     "header\truntime/model_visual_override.hpp\t9a900ee4c77873385c32be0e8305b10c9e6178d5fd3acb46b605995378586f8c",
-    "source\truntime/objc_startup_runtime.c\t30e4a857562c94380a438643178dcb2d157e0c5203a5f44290ae22ef4f956f31"
+    "source\truntime/objc_startup_runtime.c\td625031ee96cef5a0320d0da1965de2e495ed575c129ab5cbb7154d370e242a3"
   ],
   "ranges": [
     [

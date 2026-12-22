@@ -1,12 +1,14 @@
-# Crash Bandicoot Nitro Kart 3D Recomp · 2.0
+# Nitro Kart 3D Recomp 2.1 · Builder 1.1.6
 
-1. Contrôlez le ZIP avec SHA256SUMS.txt puis extrayez toute l’archive dans un dossier accessible en écriture.
-2. Lancez `NitroKart3D-Recomp-Builder.exe` en anglais ou en français. Choisissez l’IPA 1.7.7 et la destination. Les outils manquants peuvent être téléchargés à la première utilisation. Prévoyez plusieurs Go pour le cache réutilisable.
-3. Installez l’APK signé localement sur Android ARM64, puis importez le même IPA dans le launcher.
-4. Importez séparément le pack facultatif HD Standard 2.0 depuis la page des versions du projet. Aucun pack Complete dans le kit communautaire.
+[English](INSTALL.md) · [Accueil](README.fr.md) · [Nouveautés](CHANGELOG.fr.md)
 
-## Mise à jour
+## Installation
 
-Sauvegardez en privé le répertoire de signature et son mot de passe. Conservez le cache et réutilisez la même clé avant de construire. Android exige le même identifiant, un certificat compatible et un code de version compatible. En cas de refus, conservez l’installation existante sans désinstaller ni effacer le stockage. La version du jeu, les sauvegardes et la recette HD gardent leur format. Une autre clé ne permet pas la mise à jour.
+1. Téléchargez le [Builder Windows x64](https://github.com/NoxiousGit/NitroKart3D-Recomp/releases/download/builder-1.1.6/NitroKart3D-Recomp-Builder-1.1.6-Windows-x64.zip). Comparez le résultat de `Get-FileHash .\NitroKart3D-Recomp-Builder-1.1.6-Windows-x64.zip` avec [SHA256SUMS.txt](SHA256SUMS.txt).
+2. Extrayez le ZIP dans un chemin court accessible en écriture. Lancez `NitroKart3D-Recomp-Builder.exe`. Prévoyez plusieurs Go pour les dépendances téléchargées au premier lancement.
+3. Sélectionnez votre IPA compatible 1.7.7 et un nouveau dossier de sortie. Installez l’APK généré sur Android 9 ou plus récent, ARM64, puis importez la même IPA dans le launcher.
+4. Pour activer le pack facultatif, importez son ZIP sans le décompresser. Le [pack HD Standard 2.0](https://github.com/NoxiousGit/NitroKart3D-Recomp/releases/download/2.0/NitroKart3D-HD-Standard-2.0.zip) reste compatible. Si vous l’utilisez déjà, conservez-le. Il ne contient pas de nouveau modèle ni de nouvelles textures pour Aku Aku.
 
-[English](README.md) · [Windows x64](https://github.com/NoxiousGit/NitroKart3D-Recomp/releases) · [Installation](INSTALL.fr.md) · [Mises à jour](INSTALL.fr.md) · [SHA-256](SHA256SUMS.txt) · [Crédits](CREDITS.md) · [License](LICENSE)
+## Mise à jour depuis la 2.0
+
+Avant de générer l’APK, sauvegardez le cache du Builder, en particulier le dossier `signing` avec sa clé et son mot de passe. Réutilisez le même cache et la même clé. Si vous avez déplacé le Builder, vérifiez le chemin du cache avant de commencer. Installez la mise à jour par-dessus le jeu existant. Si Android la refuse, vérifiez la clé et l’identifiant de l’application. Conservez l’installation et ses données.

@@ -22,8 +22,9 @@ void guest_replay_rng(uint32_t object) {
 #endif
 
 static bool probe_path(const Runtime *rt, char path[512], const char *name) {
-    int size = snprintf(path, 512, "%s/%s", rt->activity->internalDataPath, name);
-    return size > 0 && size < 512;
+    // Retain camera/pose observations for the renderer. No file-driven guest controls.
+    (void)rt; (void)path; (void)name;
+    return false;
 }
 
 static void probe_callback(Runtime *rt, uint64_t expirations) {

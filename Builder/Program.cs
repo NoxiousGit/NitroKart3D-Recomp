@@ -4,10 +4,10 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyTitle("Nitro Kart 3D Recomp Builder 1.1.1")]
-[assembly: System.Reflection.AssemblyProduct("Nitro Kart 3D Recomp Builder 1.1.1")]
-[assembly: System.Reflection.AssemblyVersion("1.1.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.1.0")]
+[assembly: System.Reflection.AssemblyTitle("Nitro Kart 3D Recomp Builder 1.1.6")]
+[assembly: System.Reflection.AssemblyProduct("Nitro Kart 3D Recomp Builder 1.1.6")]
+[assembly: System.Reflection.AssemblyVersion("1.1.6.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.1.6.0")]
 
 namespace NitroBuilder
 {

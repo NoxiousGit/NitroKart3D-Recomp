@@ -765,7 +765,6 @@ static void refresh_eagl_geometry(Runtime *rt) {
 #include "ifuse_hd_hud_motion.inc"
 #include "ifuse_hd_atc.inc"
 #include "ifuse_hd_models.inc"
-
 static GLint hd_emulator_texture_units(void) {
     const char *renderer = (const char *)glGetString(GL_RENDERER);
     if (!renderer || strstr(renderer, "Android Emulator OpenGL ES Translator") != renderer) return 0;
@@ -1036,7 +1035,8 @@ static int run_frame_timer(int fd, int events, void *data) {
 #ifdef IFUSE_SCENE_CADENCE
     rt->observed_frame_scene = FRAME_SCENE_MENU;
 #if GUEST_WIDE_HUD_RIGHT && defined(IFUSE_ADAPTIVE_CONTROLS)
-    rt->graphics.podium_confirm_offset = 0;
+    rt->graphics.pending_confirm_offset = 0;
+    rt->graphics.story_lap_left = 0;
 #endif
 #endif
     const bool returned = invoke_guest_event(rt, GUEST_RUN_FRAME_ENTRY, args);
@@ -1165,6 +1165,37 @@ static bool present_drawable(Runtime *rt, int scale, int capture_slot) {
 #ifdef IFUSE_GRAPHICS_PROBE
     if (capture_slot < 0) probe_pixel_operation(g, "drawable before presentation", 0, true);
 #endif
+#ifdef IFUSE_GRAPHICS_PROBE
+    // Fuse briefly sets an extreme eye distance when entering the grid.
+    // Cache only the opening valid frame and reuse it during that transient.
+    // No guest writes or changes to render timing, simulation or camera state.
+    if (capture_slot < 0) {
+        if (!g->probe.have_pose || !g->probe.game_frame || g->probe.engine_state != 1) {
+            g->grid_age = 0;
+            g->grid_cached = g->grid_outlier = false;
+        } else if (g->grid_age < 32) {
+            const int32_t *p = g->probe.camera;
+            double distance2 = 0;
+            for (int i=0; i<3; ++i) {
+                double delta = ((double)p[i]-p[i+3])/65536.;
+                distance2 += delta*delta;
+            }
+            if (g->grid_age++ == 0 && distance2 < 64.*64.) {
+                g->grid_cached = copy_drawable_for_presentation(g,scale,capture_slot,width,height) != 0;
+                if (g->grid_cached) sample_texture = g->presentation_texture;
+            } else if (g->grid_cached) {
+                if (distance2 > 256.*256.) g->grid_outlier = true;
+                if (g->grid_outlier && distance2 < 64.*64.) {
+                    g->grid_cached = g->grid_outlier = false;
+                } else if (g->grid_outlier && g->presentation_texture_width == width &&
+                           g->presentation_texture_height == height && g->presentation_sampler_scale == scale) {
+                    sample_texture = g->presentation_texture;
+                }
+            }
+        }
+    }
+#endif
+
     if (!sample_texture)
         sample_texture = copy_drawable_for_presentation(g, scale, capture_slot, width, height);
     if (!sample_texture || glGetError() != GL_NO_ERROR ||
@@ -1254,6 +1285,12 @@ static bool present_drawable(Runtime *rt, int scale, int capture_slot) {
 #endif
 #ifdef IFUSE_GRAPHICS_PROBE
     probe_present(rt, swap_elapsed);
+#endif
+#if GUEST_WIDE_HUD_RIGHT && defined(IFUSE_SCENE_CADENCE) && defined(IFUSE_ADAPTIVE_CONTROLS)
+    // Inputs may arrive during the next frame. Only publish the last swapped layout.
+    g->presented_story_lap_left = g->story_lap_left;
+    g->podium_confirm_offset = g->pending_confirm_offset;
+    g->podium_confirm_bounds = g->pending_confirm_bounds;
 #endif
     if (++g->presentation_count <= 5 || !(g->presentation_count % 120)) {
         __android_log_print(ANDROID_LOG_INFO, TAG, "%s frame=%u draws=%u size=%dx%d",
@@ -1774,6 +1811,69 @@ static bool hd_solar_asteroid_texture(uint32_t offset) {
 enum { HD_START_LIGHTS_SEEK = 2804298, HD_WOOD_BRIDGE_SEEK = 276628, HD_LARGE_PLANKS_SEEK = 3489807,
        HD_ADVEN_DECK_SEEK = 1273639 };
 
+// iFuse 1.7.7. Classify the caller of a group, including nested font and frame draws.
+// The guest uses r7 as frame pointer. Only inspect validated ascending frames.
+static int story_anchor(Runtime *rt, const uint32_t r[16]) {
+    Graphics *g = &rt->graphics;
+    if (g->drawable_height <= g->height || !g->presentation.landscape || !g->view_width || g->hud_shift) return 0;
+    const unsigned lr = r[14] & ~1u;
+    if (!(lr == 0x67b02 && r[0] == GL_TRIANGLE_FAN && !r[1] && r[2] == 4) &&
+        !(lr == 0x67974 && r[2] == GL_UNSIGNED_BYTE)) return 0;
+    bool column = false, lap = false, right = false, confirm = false;
+    DisplayControlBounds box = {0};
+    uint32_t fp = r[7];
+    for (unsigned depth = 0; depth < 9 && fp && !(fp & 3u); ++depth) {
+        const uint32_t *f = guest_memory(rt, fp, 8);
+        if (!f) return 0;
+        switch (f[1] & ~1u) {
+        case 0x1c240: case 0x1c290: case 0x1c2e0: case 0x1c330: case 0x1c380: case 0x1c3d0:
+            column = true; break;
+        case 0x2190c: case 0x20444: case 0x2036c:
+            if (!column) return 0; // rank has its own anchor
+            box = (DisplayControlBounds){0, 52, 56, 276}; break;
+        case 0x20730: case 0x20760: right = true; // fall through
+        case 0x206c0: case 0x206ec:
+            box = (DisplayControlBounds){0, 0, 70, 100}; break;
+        case 0x218d8: case 0x21940: case 0x20348:
+            box = (DisplayControlBounds){0, 222, 80, 272}; break;
+        case 0x1c780: case 0x1c81c: lap = true; break;
+        case 0x219a0:
+            if (!lap) return 0;
+            right = true; box = display_lap_group(); break;
+        case 0x20a28:
+            right = confirm = true; box = (DisplayControlBounds){0, 276, 48, 320}; break;
+        }
+        if (box.right) break;
+        if (f[0] <= fp || f[0] - fp > 16384) return 0;
+        fp = f[0];
+    }
+    if (!box.right) return 0;
+    const int inset = g->hud_cutout_count < 0 ? (right ? g->hud_margin_right : g->hud_margin_left) :
+        display_hud_edge_margin(g->presentation, g->surface_width, g->surface_height, g->width,
+            right ? g->surface_insets.right : g->surface_insets.left, g->hud_cutouts, g->hud_cutout_count, box, right);
+    const int padding = (g->width + 63) / 64;
+    const int delta = (g->drawable_height - g->height) / 2 - (inset > padding ? inset : padding);
+    // GEStory::render calls renderLap before renderPlayerPickup. GECup returns elsewhere.
+    if (lap && right && !confirm)
+        g->story_lap_left = g->height + (delta > 0 ? delta : 0) - box.right;
+    if (delta <= 0) return 0;
+    if (confirm) {
+        const int edge = g->height + delta;
+        g->pending_confirm_bounds = (DisplayControlBounds){edge - box.right, box.top, edge, box.bottom};
+        g->pending_confirm_offset = delta;
+    }
+    return right ? -delta : delta;
+}
+
+static bool story_material(uint32_t seek) {
+    switch (seek) {
+    case 1277361: case 1936055: case 2753309: case 3395221:
+    case 2625144: case 5167934: case 270524: case 4442576: return true;
+    default: return false;
+    }
+}
+
+
 static bool hd_try_record(Runtime *rt, bool compressed, const uint32_t *r,
                           const uint32_t *args, const uint8_t *pixels, size_t length,
                           const uint8_t *buf, size_t size, bool external) {
@@ -1808,13 +1908,14 @@ static bool hd_try_record(Runtime *rt, bool compressed, const uint32_t *r,
             const bool start_lights = digest_record && h[0] == HD_START_LIGHTS_SEEK && !compressed &&
                 h[1] == 256 && h[2] == 32 && h[6] == 1024 && h[7] == 128 &&
                 h[3] == GL_RGBA && args[3] == GL_UNSIGNED_SHORT_5_5_5_1;
-            ok = (hd_world_texture(h[0]) || cutout || menu || pickup || scoped_solar || start_lights) &&
+            const bool story = digest_record && scale == 4 && story_material(h[0]);
+            ok = (story || hd_world_texture(h[0]) || cutout || menu || pickup || scoped_solar || start_lights) &&
                  (scale == 2 || scale == 4 || scale == 8 || scale == 16 || solar_atlas || large_planks) &&
                  h[6] == h[1] * scale && h[7] == h[2] * scale &&
                  !(h[6] & (h[6] - 1u)) && !(h[7] & (h[7] - 1u));
             const bool flame = digest_record && h[0] == HD_COURSE_FLAME_SEEK && h[1] == 64 && h[2] == 32;
             bool transparent = false, opaque = false;
-            for (size_t i = rgba_offset + 3; ok && !pickup && !flame && !start_lights && i < size; i += 4) {
+            for (size_t i = rgba_offset + 3; ok && !story && !pickup && !flame && !start_lights && i < size; i += 4) {
                 opaque |= buf[i] == 255;
                 transparent |= buf[i] == 0;
                 ok = buf[i] == 255 || (cutout && buf[i] == 0);
@@ -1889,6 +1990,8 @@ static bool hd_try_record(Runtime *rt, bool compressed, const uint32_t *r,
                     rt->hd_font_textures[slot] = rt->hd_texture0;
                     rt->hd_font_draw_logged &= ~(1u << slot);
                 }
+                if ((h[0] == 2753309u || h[0] == 1936055u) && rt->graphics.active_texture <= GL_TEXTURE0)
+                    rt->hd_story_soft[h[0] == 1936055u] = rt->hd_texture0;
                 if (h[0] == 1277361u && (!rt->graphics.active_texture || rt->graphics.active_texture == GL_TEXTURE0)) {
                     rt->hd_hud_icons = rt->hd_texture0;
                     rt->hd_icon_draw_logged = 0;
@@ -1950,7 +2053,8 @@ static bool hd_course_art_file(Runtime *rt, bool compressed, const uint32_t *r, 
     const int n = root ? snprintf(path, sizeof path, "%s/hd-course-art/%s", root, key) : -1;
     const uint32_t offset = (uint32_t)rt->hd_last_vfs_seek;
     size_t max_bytes = 4u * 1024u * 1024u;
-    if (offset == HD_LARGE_PLANKS_SEEK) max_bytes = 68u + 2048u * 2048u * 4u;
+    if (offset == 1936055u) max_bytes = 68u + 2048u * 512u * 4u;
+    else if (offset == HD_LARGE_PLANKS_SEEK) max_bytes = 68u + 2048u * 2048u * 4u;
     else if (offset == HD_WOOD_BRIDGE_SEEK || (offset == HD_ADVEN_DECK_SEEK && rt->hd_adven_deck_upload))
         max_bytes = 68u + 1024u * 1024u * 4u;
     else if (hd_solar_asteroid_texture(offset)) max_bytes = 68u + 2048u * 1024u * 4u;
@@ -2021,7 +2125,7 @@ static void hd_adventure_deck_load(Runtime *rt, bool compressed, const uint32_t 
 static bool hd_course_art(Runtime *rt, bool compressed, const uint32_t *r,
                           const uint32_t *args, const uint8_t *pixels, size_t length) {
     const uint32_t offset = (uint32_t)rt->hd_last_vfs_seek;
-    const bool course = hd_course_art_offset(offset) || (!rt->hd_menu_track && hd_course_detail(offset));
+    const bool course = story_material(offset) || hd_course_art_offset(offset) || (!rt->hd_menu_track && hd_course_detail(offset));
     const bool border = rt->hd_scene_vfs_offset && hd_border_art_offset(offset);
     if ((!course && !border) || length > UINT32_MAX) return false;
     const uint32_t header[8] = {offset, r[3], args[0], r[2], compressed, (uint32_t)length, 0, 0};
@@ -2178,6 +2282,11 @@ static bool hd_replace_texture(Runtime *rt, bool compressed, const uint32_t *r,
 #endif
     if (rt->hd_enabled && r[0] == GL_TEXTURE_2D && r[1] == 0 &&
         rt->graphics.active_texture <= GL_TEXTURE0) {
+        for (unsigned i = 0; i < 2; ++i)
+            if (rt->hd_story_soft[i] == rt->hd_texture0) rt->hd_story_soft[i] = 0;
+        if (rt->hd_hud_icons == rt->hd_texture0) rt->hd_hud_icons = 0;
+        for (unsigned i = 0; i < sizeof rt->hd_font_textures / sizeof *rt->hd_font_textures; ++i)
+            if (rt->hd_font_textures[i] == rt->hd_texture0) rt->hd_font_textures[i] = 0;
         if (rt->hd_start_lights_texture == rt->hd_texture0) rt->hd_start_lights_texture = 0;
         if (pixels && hd_cutout_texture((uint32_t)rt->hd_last_vfs_seek)) rt->hd_cutout_name = rt->hd_texture0;
         else if (rt->hd_cutout_name == rt->hd_texture0) rt->hd_cutout_name = 0;
@@ -2813,6 +2922,8 @@ static bool dispatch_eagl_import(Runtime *rt, uint32_t pc) {
             }
 #endif
 #ifdef IFUSE_HD_MODERN
+            const int anchor = story_anchor(rt, r);
+            if (anchor) set_wide_hud_shift(g, anchor);
             GLfloat hd_saved_projection[16];
             const bool hd_projection = hd_hud_projection_begin(g, hd_saved_projection);
 #endif
@@ -2827,7 +2938,7 @@ static bool dispatch_eagl_import(Runtime *rt, uint32_t pc) {
                 bool *logged = podium_ok ? &g->podium_anchor_logged : &g->results_anchor_logged;
                 if (!*logged) {
                     *logged = true;
-                    const DisplayControlBounds target = podium_ok ? g->podium_confirm_bounds : adaptive_results_bounds(g);
+                    const DisplayControlBounds target = podium_ok ? g->pending_confirm_bounds : adaptive_results_bounds(g);
                     __android_log_print(ANDROID_LOG_INFO, TAG,
                         "%s OK anchored right from=%d to=%d touch=%d,%d,%d,%d",
                         podium_ok ? "podium" : "results", results_from, results_to,
@@ -2843,6 +2954,13 @@ static bool dispatch_eagl_import(Runtime *rt, uint32_t pc) {
             } else if (rt->hd_enabled && rt->hd_start_lights_texture && rt->hd_texture0 == rt->hd_start_lights_texture &&
                        g->active_texture <= GL_TEXTURE0 && r[0] == GL_TRIANGLE_FAN && r[1] == 0 && r[2] == 4) {
                 hd_draw_soft_hud(rt, GL_TRIANGLE_FAN, 0, 4, true);
+            } else if (rt->hd_texture0 && (rt->hd_texture0 == rt->hd_story_soft[0] ||
+                       rt->hd_texture0 == rt->hd_story_soft[1]) && g->active_texture <= GL_TEXTURE0 &&
+                       r[0] == GL_TRIANGLE_FAN && !r[1] && r[2] == 4) {
+                const unsigned state = hd_begin_coverage(rt);
+                COMPARE_DRAW(GL_TRIANGLE_FAN, 0, 4, 0, NULL, 0);
+                glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
+                hd_end_coverage(rt, state);
             } else if (icon) {
                 hd_draw_icon(rt, icon);
             } else
@@ -2857,6 +2975,7 @@ static bool dispatch_eagl_import(Runtime *rt, uint32_t pc) {
             }
 #ifdef IFUSE_HD_MODERN
             hd_hud_projection_end(g, hd_projection, hd_saved_projection, r[2] > 0);
+            if (anchor) set_wide_hud_shift(g, 0);
 #endif
 #if GUEST_WIDE_HUD_RIGHT && defined(IFUSE_SCENE_CADENCE) && defined(IFUSE_ADAPTIVE_CONTROLS)
             if (results_ok) set_wide_hud_shift(g, results_previous_shift);
@@ -2899,6 +3018,8 @@ static bool dispatch_eagl_import(Runtime *rt, uint32_t pc) {
             }
             if (r[1] && !frame_arrays_cover(rt, 0, maximum + 1)) return false;
 #ifdef IFUSE_HD_MODERN
+            const int anchor = story_anchor(rt, r);
+            if (anchor) set_wide_hud_shift(g, anchor);
             GLfloat hd_saved_projection[16];
             const bool hd_projection = hd_hud_projection_begin(g, hd_saved_projection);
             uint8_t hd_colors[256][4];
@@ -2913,11 +3034,12 @@ static bool dispatch_eagl_import(Runtime *rt, uint32_t pc) {
             } else
 #endif
 #ifdef IFUSE_HD_MODERN
-            if (!hd_draw_crate(rt, indices, maximum + 1) && !hd_scene_at_draw(rt) &&
+            if (!hd_story_guide(rt, indices, stride, r[1] ? maximum + 1 : 0) &&
+                !hd_draw_crate(rt, indices, maximum + 1) && !hd_scene_at_draw(rt) &&
                 !hd_draw_replacement(rt, indices, stride, r[1] ? maximum + 1 : 0))
 #endif
 #if GUEST_WORLD_SKY_ANGLES
-            if (r[2] != GL_UNSIGNED_BYTE || !draw_world_sky(rt, r[0], (GLsizei)r[1], r[3], indices))
+            if (r[2] != GL_UNSIGNED_BYTE || !draw_world_sky(rt, r[3]))
 #endif
                 {
 #ifdef IFUSE_HD_MODERN
@@ -2934,6 +3056,7 @@ static bool dispatch_eagl_import(Runtime *rt, uint32_t pc) {
 #ifdef IFUSE_HD_MODERN
             if (hd_original_colors) glColorPointer(4, GL_UNSIGNED_BYTE, (GLsizei)g->colors.stride, hd_original_colors);
             hd_hud_projection_end(g, hd_projection, hd_saved_projection, r[1] > 0);
+            if (anchor) set_wide_hud_shift(g, 0);
 #endif
             GLenum error = glGetError();
             if (error) {
@@ -3269,6 +3392,8 @@ static bool dispatch_eagl_import(Runtime *rt, uint32_t pc) {
                         if (names[i] == rt->hd_minimap_texture) rt->hd_minimap_texture = 0;
                         if (names[i] == rt->hd_start_lights_texture) rt->hd_start_lights_texture = 0;
                         if (names[i] == rt->hd_cutout_name) rt->hd_cutout_name = 0;
+                        for (unsigned j = 0; j < 2; ++j)
+                            if (names[i] == rt->hd_story_soft[j]) rt->hd_story_soft[j] = 0;
                         if (names[i] == rt->hd_hud_icons) rt->hd_hud_icons = 0;
 #ifdef IFUSE_HD_MODERN
                         if (names[i] == g->hd_effect_source) g->hd_effect_source = 0;

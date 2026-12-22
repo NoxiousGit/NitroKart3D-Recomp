@@ -43,7 +43,7 @@ static int adaptive_menu_margin(const Graphics *g, unsigned control) {
                    (control == DISPLAY_MENU_LEFT ? g->hud_margin_left : g->hud_margin_right);
 }
 
-static DisplayControlOffset adaptive_offset(const Graphics *g, unsigned control) {
+static DisplayControlOffset adaptive_offset_for_lap(const Graphics *g, unsigned control, int lap_left) {
     const int left = control == DISPLAY_PAUSE ? g->hud_margin_pause :
                      control == DISPLAY_MENU_LEFT ? adaptive_menu_margin(g, control) : g->hud_margin_left;
     int right = control == DISPLAY_MENU_RIGHT ? adaptive_menu_margin(g, control) : g->hud_margin_right;
@@ -54,7 +54,20 @@ static DisplayControlOffset adaptive_offset(const Graphics *g, unsigned control)
                                        g->surface_insets.right, g->hud_cutouts, g->hud_cutout_count,
                                        (DisplayControlBounds){0, y - 8, 72, y + 72}, true);
     }
+    if (lap_left && g->drawable_height > g->height &&
+        (control == DISPLAY_ITEM || control == DISPLAY_BOTTOM_ITEM)) {
+        // Reserve the complete trigger, including its invisible edge, beside the Story lap group.
+        const int pad = (g->width + 63) / 64;
+        const int margin = (g->drawable_height - g->height) / 2;
+        const int hit_right = display_control_bounds(g->height, g->width, control).right;
+        const int reserve = margin + hit_right - lap_left + pad;
+        if (right < reserve) right = reserve;
+    }
     return display_control_offset(g->height, g->width, g->drawable_height, left, right, control);
+}
+
+static DisplayControlOffset adaptive_offset(const Graphics *g, unsigned control) {
+    return adaptive_offset_for_lap(g, control, g->story_lap_left);
 }
 
 #if GUEST_WIDE_HUD_RIGHT
@@ -67,7 +80,7 @@ int32_t adaptive_rank_draw_x(int32_t x) {
 #endif
 
 static DisplayControlBounds adaptive_moved_bounds(const Graphics *g, DisplayControlBounds bounds, unsigned control) {
-    bounds = display_move_control(bounds, adaptive_offset(g, control));
+    bounds = display_move_control(bounds, adaptive_offset_for_lap(g, control, g->presented_story_lap_left));
     if (bounds.bottom > g->width) bounds.bottom = g->width;
     return bounds;
 }
