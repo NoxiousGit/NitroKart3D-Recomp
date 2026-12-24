@@ -4,6 +4,8 @@
 
 [Français](README.fr.md) · [Builder 1.1.6](https://github.com/NoxiousGit/NitroKart3D-Recomp/releases/tag/builder-1.1.6) · [Installation](INSTALL.md) · [Crédits / Credits](CREDITS.md) · [Licence / License](LICENSE)
 
+*Leave a Star if you like this project* 🤩
+
 Native Android ARM64 static recompilation of Nitro Kart 3D. The portable Windows x64 Builder generates and signs the APK locally from your compatible IPA.
 
 Living Launcher LL06 with four interactive karts, widescreen support and optional high refresh presentation. Game version 2.1.
