@@ -17,7 +17,7 @@
       "sha256": "70fc9ae3df416ec8be8626315a9f36ca6bce2d257e106ab28df9e91277040c3f"
     },
     "static-recomp/build_graphics_menu_object.py": {
-      "sha256": "545c6ad8664685c8a7bae0d5004bb702db18570c90bce06a353b22eb85bcd322"
+      "sha256": "8022f570cf02b1f8983571a0f1f5907d4e50485dc2c01a2174d636f6d84e126d"
     },
     "static-recomp/check_release_aot.py": {
       "sha256": "e6f9359bf7916285234b3bd7aa2f8efb5a24d1a2c1f228d44969ed8e99a44090"
@@ -119,10 +119,10 @@
       "sha256": "5dcebb4e5915d3c6d7219333ab78583432f933d216fe66de8d338fea874bcd13"
     },
     "host/runtime/hd_model_runtime.cpp": {
-      "sha256": "e71b60c4c6286c4c3c2f4a23044310601f81ef48cb586d883b98a1a969bc549e"
+      "sha256": "e923f79fd88a98a75f604d2979c7f3aeabaf18cb773ad5f2f489f3845057c9cb"
     },
     "host/runtime/hd_model_runtime.h": {
-      "sha256": "5531dba6916ed816dad5c6a4124a2120b69ce430062acaaee6e1e68477d1c82e"
+      "sha256": "a9e2b14ecf4e21299888431de673738343a22fbcd337f6ae098ef809982590bb"
     },
     "host/runtime/hd_original_clock.h": {
       "sha256": "5982f8fe033f226db83f89248d7188f29d47b195a4da98587a4ed4e269ff7705"
@@ -143,10 +143,10 @@
       "sha256": "72821d913cbde71b8c5145e468b0d5c4d6541ab6fdd648e8b92e465ad5794df4"
     },
     "host/runtime/ifuse_audio_queue.inc": {
-      "sha256": "b23e31890ba2417b782a9db22b68aaa0aa828b5e99fc5c1cf60aba594b19d9b1"
+      "sha256": "6d26bd17f04d2e55996e1907976e49a3ce20d9d800493aa900cb32df430dbb0d"
     },
     "host/runtime/ifuse_eagl.inc": {
-      "sha256": "6bfd67e941564d4c9930d9af4c809c781cd9a12f38c7bd8835df0419a0156b55"
+      "sha256": "579c8f414368ce4620fb23088fcd113d2d70acd9235d764392c61de3ddbfa9b1"
     },
     "host/runtime/ifuse_frame_timer.h": {
       "sha256": "6568667e68f104b95f8285d52a328d1c07f4d9889842627cd18293f92633caaa"
@@ -164,13 +164,13 @@
       "sha256": "53cb226c070a5d8f34d496d5e4d63163bd34bb7f1339b75de0b393544b69fee6"
     },
     "host/runtime/ifuse_hd_models.inc": {
-      "sha256": "e30eeeaae24b461bcb2d7ec87bdc75800c32648474aaa544de1b92bbcf409a0e"
+      "sha256": "9e95d11f571e04e488c27ad3c7ecea6dcb22180a6f3c3463e8d27c209f93ca10"
     },
     "host/runtime/ifuse_hd_msaa.inc": {
       "sha256": "9ab004ae0fbb023f1a64b21d1b2beacbc1f6be3659036cfad04d47222c5dc781"
     },
     "host/runtime/ifuse_hd_scene_registry.inc": {
-      "sha256": "15a2a8abce0fbbc6435e3932b3b3cea27090a667bc030849605f615b91209885"
+      "sha256": "552eef7e96e37a654d131ed8e3613f2e81dd7ed03b186bfd52a2b9cf154d4381"
     },
     "host/runtime/ifuse_heap.h": {
       "sha256": "1e0a90640c0a2996167ce7796101f60df8915628bf06e93b7419620dc4456a59"
@@ -194,18 +194,18 @@
       "sha256": "fbf6918c3811503854af80e808fb732c38d1796341bcec78ac1d05e79761ae17"
     },
     "host/runtime/model_visual_override.hpp": {
-      "sha256": "9a900ee4c77873385c32be0e8305b10c9e6178d5fd3acb46b605995378586f8c"
+      "sha256": "398d3574926e1de4a1832e7ae608144b817c25d96958c5ac76f4ad4be319e2a3"
     },
     "host/runtime/objc_startup_runtime.c": {
-      "sha256": "d625031ee96cef5a0320d0da1965de2e495ed575c129ab5cbb7154d370e242a3"
+      "sha256": "f08c2f9c4959af7aa102c328171a9c957e26f87bc262085cf4abdaeb6fbcd441"
     }
   },
   "host": [
     "nitro-native-host\t2",
     "catalog\truntime/catalog.json\td5d35ddefe9ae0245280fda1b4f52491d428e84782e46b7b5f96aa305576c515",
     "object\truntime/model_visual_override.cpp\t2ff3ba36e570a776b1698a4c8e4b7202b132e4c22c0ac3d02ca5f97264f9433e",
-    "object\truntime/hd_model_runtime.cpp\tc7b43e1c8022817141a91b2e4f962137d85bfccbf75fa879d9e1eae6b4c4a46d",
-    "object\truntime/objc_startup_runtime.c\taaea73247b1981a1a72fa42c24d617779325b5120bc11485933282bf60289b17",
+    "object\truntime/hd_model_runtime.cpp\t7920905d73d8be05eac42994f1720ac7f0d60cde97907cb4397590d32f9a2c60",
+    "object\truntime/objc_startup_runtime.c\taf89700b9e25f928ddd66f2c98811dc101b64bae0564fbf946c2e50997e0f546",
     "define\truntime/objc_startup_runtime.c\tIFUSE_GRAPHICS_PROBE",
     "define\truntime/objc_startup_runtime.c\tIFUSE_GRAPHICS_MENU",
     "define\truntime/objc_startup_runtime.c\tIFUSE_HD_EXPERIMENT",
@@ -217,24 +217,24 @@
     "header\truntime/display_geometry.h\t6ba2cec7a2705068e071ae47f2bde9ffcf9d3ab4d2b22d01f33d3678a6a9c5ea",
     "header\truntime/hd_course_detail_catalog.h\t025424ba666ff4742f579693e567521b5720babbaaa92aa16df2770f5cf59856",
     "header\truntime/hd_hud_math.h\t5dcebb4e5915d3c6d7219333ab78583432f933d216fe66de8d338fea874bcd13",
-    "source\truntime/hd_model_runtime.cpp\te71b60c4c6286c4c3c2f4a23044310601f81ef48cb586d883b98a1a969bc549e",
-    "header\truntime/hd_model_runtime.h\t5531dba6916ed816dad5c6a4124a2120b69ce430062acaaee6e1e68477d1c82e",
+    "source\truntime/hd_model_runtime.cpp\te923f79fd88a98a75f604d2979c7f3aeabaf18cb773ad5f2f489f3845057c9cb",
+    "header\truntime/hd_model_runtime.h\ta9e2b14ecf4e21299888431de673738343a22fbcd337f6ae098ef809982590bb",
     "header\truntime/hd_original_clock.h\t5982f8fe033f226db83f89248d7188f29d47b195a4da98587a4ed4e269ff7705",
     "header\truntime/hd_scene_batch_selection.h\t9028bc15187e361f6e07a682edde05a5c2b9307a1230f7d4ba0d16925654b078",
     "header\truntime/hd_skin_retarget.hpp\td432ad1f8e4fce548a2be0a5d7b56e64e9b85ac1c965331ab0f98363574bb524",
     "header\truntime/hd_transfer_digest.h\tfb423fc209b07b00314dd447054860557f7e948de07d469694be66a61e267682",
     "header\truntime/hd_vehicle_lod.h\t3d4abed7d32af8b7500251a82b5a0b2081c40771d661304006fd6fa49003239d",
     "header\truntime/ifuse_adaptive_controls.inc\t72821d913cbde71b8c5145e468b0d5c4d6541ab6fdd648e8b92e465ad5794df4",
-    "header\truntime/ifuse_audio_queue.inc\tb23e31890ba2417b782a9db22b68aaa0aa828b5e99fc5c1cf60aba594b19d9b1",
-    "header\truntime/ifuse_eagl.inc\t6bfd67e941564d4c9930d9af4c809c781cd9a12f38c7bd8835df0419a0156b55",
+    "header\truntime/ifuse_audio_queue.inc\t6d26bd17f04d2e55996e1907976e49a3ce20d9d800493aa900cb32df430dbb0d",
+    "header\truntime/ifuse_eagl.inc\t579c8f414368ce4620fb23088fcd113d2d70acd9235d764392c61de3ddbfa9b1",
     "header\truntime/ifuse_frame_timer.h\t6568667e68f104b95f8285d52a328d1c07f4d9889842627cd18293f92633caaa",
     "header\truntime/ifuse_graphics_menu.inc\tba6f9bcf26b49bf0342fe3bc501008a690b63439ebbf9c0346775f07229bacdf",
     "header\truntime/ifuse_graphics_probe.inc\t961771e8912be0ff5f1e7054e3dfa5243739df83913631b95db48bcc56c39474",
     "header\truntime/ifuse_hd_atc.inc\tbb83bb5a2bc186f617dcf784da2e3f581fcde34f12713f929412c1e9671724fd",
     "header\truntime/ifuse_hd_hud_motion.inc\t53cb226c070a5d8f34d496d5e4d63163bd34bb7f1339b75de0b393544b69fee6",
-    "header\truntime/ifuse_hd_models.inc\te30eeeaae24b461bcb2d7ec87bdc75800c32648474aaa544de1b92bbcf409a0e",
+    "header\truntime/ifuse_hd_models.inc\t9e95d11f571e04e488c27ad3c7ecea6dcb22180a6f3c3463e8d27c209f93ca10",
     "header\truntime/ifuse_hd_msaa.inc\t9ab004ae0fbb023f1a64b21d1b2beacbc1f6be3659036cfad04d47222c5dc781",
-    "header\truntime/ifuse_hd_scene_registry.inc\t15a2a8abce0fbbc6435e3932b3b3cea27090a667bc030849605f615b91209885",
+    "header\truntime/ifuse_hd_scene_registry.inc\t552eef7e96e37a654d131ed8e3613f2e81dd7ed03b186bfd52a2b9cf154d4381",
     "header\truntime/ifuse_heap.h\t1e0a90640c0a2996167ce7796101f60df8915628bf06e93b7419620dc4456a59",
     "header\truntime/ifuse_movie.inc\tce7dd8e8150efb8a775a7f12cdddc67fff754dd5a6a123373663ec302e356dfc",
     "header\truntime/ifuse_race_profile.h\t0473a3b3dfa33f16166e2eab0dc8af2aa5380d8fb8ea8e89751b07596144eaa1",
@@ -244,8 +244,8 @@
     "generated\truntime/include/hd_world_catalog.h\t83347c25456213144c25397f3a7507391af8d6296bda3b9eb5f75f9d8a58a319",
     "header\truntime/include/ifuse_bindings.h\t331c9168383bdf4f94891b7a8dc1b2337c2fc5dcc835e843f726069624f780b8",
     "source\truntime/model_visual_override.cpp\tfbf6918c3811503854af80e808fb732c38d1796341bcec78ac1d05e79761ae17",
-    "header\truntime/model_visual_override.hpp\t9a900ee4c77873385c32be0e8305b10c9e6178d5fd3acb46b605995378586f8c",
-    "source\truntime/objc_startup_runtime.c\td625031ee96cef5a0320d0da1965de2e495ed575c129ab5cbb7154d370e242a3"
+    "header\truntime/model_visual_override.hpp\t398d3574926e1de4a1832e7ae608144b817c25d96958c5ac76f4ad4be319e2a3",
+    "source\truntime/objc_startup_runtime.c\tf08c2f9c4959af7aa102c328171a9c957e26f87bc262085cf4abdaeb6fbcd441"
   ],
   "ranges": [
     [

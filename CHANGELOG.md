@@ -1,3 +1,23 @@
+# Nitro Kart 3D Recomp 2.2 · Builder 1.1.7
+
+## What's new in 2.2
+
+### Game and Android
+
+- In widescreen mode, clouds and mountains now move with turns again. Panoramas retain their proportions and the original lighting effects.
+- The immersive LL06 launcher fills the display and keeps the track visible during screenshots and temporary focus changes. Adaptive refresh rates are unchanged.
+- Music and sound effects resume after backgrounding, preserving playback position when the stream allows. Notifications that allow temporary volume reduction no longer trigger a full pause. Exclusive interruptions still take priority.
+
+### HD mode
+
+- With a 24-bit depth buffer, Fairy 1 now uses an HD draw distance of 1,050 instead of 700. The pink castle becomes visible sooner after the first turn. Other tracks retain their previous settings.
+- With compatible replacement models supplied separately, visible opponents keep their detailed models in Story and Cup races. Improved material color handling prevents dark stripes during boosts.
+- The public Standard 2.0 pack remains compatible. Neither Standard nor the Builder includes the private driver, kart or scenery models.
+
+### Installation and updates
+
+Use Windows x64 Builder 1.1.7 with your compatible 1.7.7 IPA. Keep the cache, signing folder and password. To retain your data, install the APK over the existing app using the same application ID and signing key. Static ARM64 recompilation, race rules and physics remain unchanged.
+
 # Nitro Kart 3D Recomp 2.1 · Builder 1.1.6
 
 ## What's new in 2.1

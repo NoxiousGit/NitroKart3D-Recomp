@@ -101,11 +101,11 @@ namespace NitroBuilder
 
         internal string Publish(string destination, string operation, string inputs, Action<string> produce)
         {
-            string parent = Path.Combine(Path.GetFullPath(destination), "NitroKart3D-Builder-1.1.6");
+            string parent = Path.Combine(Path.GetFullPath(destination), "NitroKart3D-Builder-1.1.7");
             Directory.CreateDirectory(parent);
             RequireRegular(parent);
             string key;
-            using (var bytes = new MemoryStream(Utf8.GetBytes("1.1.6|1|" + operation + "|" + inputs)))
+            using (var bytes = new MemoryStream(Utf8.GetBytes("1.1.7|1|" + operation + "|" + inputs)))
                 key = Hash(bytes).Substring(0, 24);
             string prefix = operation + "-" + key;
             string final = Path.Combine(parent, prefix);

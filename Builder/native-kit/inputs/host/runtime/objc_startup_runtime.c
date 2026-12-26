@@ -280,6 +280,7 @@ typedef struct {
     uint32_t timer_data;
     double fire_date, interval;
     bool timer_created, timer_active, playing;
+    jmethodID permission;
 #endif
 } AudioQueue;
 #endif
@@ -393,6 +394,12 @@ typedef struct {
     struct { uint32_t cart; unsigned frame, level; } hd_lod_carts[6];
     const uint8_t *hd_wheel_chassis;
     unsigned hd_wheel_chassis_frame;
+    float hd_wheel_chassis_up[3];
+    bool hd_polar_crash_wheels;
+    unsigned hd_axle_layout;
+    bool hd_axle_wheels_drawn;
+    GLfloat hd_polar_chassis_view[16];
+    const uint8_t *hd_wheel_fit_identity;
     uint32_t hd_wheel_chassis_mesh, hd_wheel_chassis_cart;
     GLenum hd_alpha_function;
     GLfixed hd_alpha_reference;
@@ -406,6 +413,7 @@ typedef struct {
     int32_t hd_boost_width, hd_boost_length;
     GLfixed hd_boost_vertices[8][3];
     GLuint hd_effect_source, hd_effect_atlas;
+    GLuint hd_rgb_source[512]; // Full name tags, collisions fall back to guest mode.
     GLuint hd_course_flame;
     bool hd_effect_atlas_attempted;
     unsigned hd_effect_draw_report;
@@ -462,7 +470,7 @@ typedef struct {
 #endif
 #endif
 #if GUEST_WORLD_SKY_ANGLES
-    uint32_t sky_object;
+    uint32_t sky_object, sky_heading;
     GLenum active_texture;
 #endif
 #if GUEST_VIEW_DEPTH_TEST_COURSE
@@ -1332,9 +1340,10 @@ static void widen_guest_projection(Graphics *g, GLfixed *matrix) {
 
 #if GUEST_WORLD_SKY_ANGLES
 static bool sky_viewport_edges(const GLfixed source[][3], unsigned rows, GLfixed left[], GLfixed right[]) {
-    GLfloat projection[16], view[16];
+    GLfloat projection[16]={0}, view[16]={0};
     glGetFloatv(GL_PROJECTION_MATRIX, projection);
     glGetFloatv(GL_MODELVIEW_MATRIX, view);
+    if (glGetError() != GL_NO_ERROR) return false;
     double clip_y[4] = {0}, clip_w[4] = {0};
     for (unsigned col = 0; col < 4; ++col) {
         for (unsigned row = 0; row < 4; ++row) {
@@ -1401,7 +1410,12 @@ static bool extend_sky(Runtime *rt, unsigned unit, unsigned strip) {
             pad_right |= right[row] > x_right;
         }
     }
-    if (!pad_left && !pad_right) return false; // Submit the original draw untouched.
+    // The original translated strip moves by four periods per turn.
+    // At the historical vertical FOV one period spans two focal lengths.
+    // Use the nearest integral winding to 2*pi. Add only the residual
+    // phase to every column. Fuse still supplies pitch and cloud drift.
+    const int phase = (int)((g->sky_heading * 2u) & 65535u);
+    if (!pad_left && !pad_right && !phase) return false;
     const unsigned columns = source_columns + pad_left + pad_right;
     GLfixed positions[max_rows * max_columns][3], texcoords[max_rows * max_columns][2];
     GLubyte triangles[(max_rows - 1) * (max_columns - 1) * 6];
@@ -1413,7 +1427,7 @@ static bool extend_sky(Runtime *rt, unsigned unit, unsigned strip) {
             else x = col == (unsigned)pad_right ? x_right : x_left;
             const unsigned dst = row * columns + col, src = 2 * row;
             const double du = (double)source_uv[src][0] - source_uv[src+1][0];
-            const double u = source_uv[src+1][0] + du * ((double)x - x_left) / ((double)x_right - x_left);
+            const double u = phase + (double)source_uv[src+1][0] + du * ((double)x - x_left) / ((double)x_right - x_left);
             if (!(u >= INT32_MIN && u <= INT32_MAX)) return false;
             positions[dst][0] = x;
             positions[dst][1] = source[src][1];
@@ -2056,7 +2070,13 @@ void guest_trace(uint32_t site, uint32_t r0, uint32_t r1, uint32_t r2, uint32_t 
         site == GUEST_WORLD_SKY_SCALE || site == GUEST_WORLD_SKY_BOTTOM_SHIFT || site == GUEST_WORLD_SKY_TOP_SHIFT) {
         Runtime *rt = trace_runtime;
         if (!rt || rt->graphics.drawable_height <= rt->graphics.height) return;
-        if (site == GUEST_WORLD_SKY_BEGIN) rt->graphics.sky_object = r0;
+        if (site == GUEST_WORLD_SKY_BEGIN) {
+            rt->graphics.sky_object = r0;
+            rt->graphics.sky_heading = 0;
+        } else if (site == GUEST_WORLD_SKY_ANGLES) {
+            const uint32_t *angle = guest_memory(rt, sp + 0x18u, 4);
+            if (angle) rt->graphics.sky_heading = *angle & 65535u;
+        }
         return;
     }
 #endif
@@ -2126,7 +2146,18 @@ void guest_trace(uint32_t site, uint32_t r0, uint32_t r1, uint32_t r2, uint32_t 
             *far += original / 4u;
 #endif
 #ifdef IFUSE_HD_STABILISATION
-            if (rt->hd_enabled && g->depth_format == GL_DEPTH_COMPONENT24_OES) *far = 700u * 65536u;
+            if (rt->hd_enabled && g->depth_format == GL_DEPTH_COMPONENT24_OES) {
+                /* setViewDepth (0x1ae50) runs before the level file is opened.
+                 * Read the resolved TrackType/index as loadMiniMap does at 0x1b514.
+                 * Fairy 1's castle spans four leaves near Z=-850. Cover the facade
+                 * from the approach without extending the other courses. */
+                const uint32_t *engine = site == GUEST_VIEW_DEPTH_TEST_COURSE && r0 && !(r0 & 3u)
+                    ? guest_memory(rt, r0, 0x42c) : NULL;
+                const uint32_t game = engine ? engine[0x428 / 4] : 0;
+                const uint32_t *info = game && !(game & 3u) ? guest_readable_memory(rt, game, 0x18) : NULL;
+                const bool fairy1 = info && info[0x10 / 4] == 3 && info[0x14 / 4] == 0;
+                *far = (fairy1 ? 1050u : 700u) * 65536u;
+            }
 #endif
 #ifdef IFUSE_VISIBILITY_TEST
             if (rt->hd_enabled && rt->test_view_depth) *far = rt->test_view_depth * 65536u;
@@ -3299,7 +3330,9 @@ static void pause_activity(ANativeActivity *activity) {
 #if GUEST_HAS_EAGL
     if (rt->accelerometer.enabled) enable_accelerometer(rt, false);
 #endif
-    if (rt->session.category == AUDIO_AMBIENT) deliver_audio_interruption(rt, true, "activity");
+    // Home suspends the Android sink. A Fuse interruption disposes WaveOut
+    // permanently, so it is reserved for the actual route-loss path.
+    if (rt->audio.stream && rt->audio.playing) pause_output(&rt->audio);
 }
 
 static void resume_activity(ANativeActivity *activity) {
@@ -3311,7 +3344,9 @@ static void resume_activity(ANativeActivity *activity) {
 #if GUEST_HAS_EAGL
     if (rt->accelerometer.delegate) enable_accelerometer(rt, true);
 #endif
-    deliver_audio_interruption(rt, false, "activity");
+    // Only a hardware interruption can be pending here. The frame looper
+    // resumes ordinary output after focus and a usable window both return.
+    if (rt->session.interrupted) deliver_audio_interruption(rt, false, "activity");
 #if GUEST_HAS_FRAME_LIFECYCLE
     sync_frame_timer(rt);
 #endif

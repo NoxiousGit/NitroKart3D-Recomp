@@ -1,2 +1,2 @@
-ca9a00dba00a237ab18ee324d88286b33585834459d78632ef82b28ebdba9a29  NitroKart3D-Recomp-Builder-1.1.6-Sources.zip
-b225793c42863081a16c74c8be4fa0caca3eb2213859c5ce2f97bc47e4fe4f74  NitroKart3D-Recomp-Builder-1.1.6-Windows-x64.zip
+ea467436939ebd2cfa9da4496928b1ee70c804f9704803daf29c1a3b413a2860  NitroKart3D-Recomp-Builder-1.1.7-Sources.zip
+3ad9d70fb6aaef4a3a70984f577532f3ab27fce0cdd8d9ca097871ec37a5d07a  NitroKart3D-Recomp-Builder-1.1.7-Windows-x64.zip

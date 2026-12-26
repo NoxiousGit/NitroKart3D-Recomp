@@ -32,7 +32,7 @@ namespace NitroBuilder
 
         internal MainForm()
         {
-            Text = "Nitro Kart 3D Recomp Builder 1.1.6";
+            Text = "Nitro Kart 3D Recomp Builder 1.1.7";
             StartPosition = FormStartPosition.CenterScreen;
             AutoScaleMode = AutoScaleMode.Dpi;
             ClientSize = new Size(900, 635);
@@ -75,7 +75,7 @@ namespace NitroBuilder
             var header = new Panel { Dock = DockStyle.Top, Height = 126, BackColor = FieldColor };
             var title = new Label { AutoSize = true, Text = "NITROKART3D   /   RECOMP BUILDER",
                 Font = new Font("Segoe UI Semibold", 22), ForeColor = Light };
-            var subtitle = LabelOf("Générateur Windows 1.1.6", "Windows Builder 1.1.6", Gold);
+            var subtitle = LabelOf("Générateur Windows 1.1.7", "Windows Builder 1.1.7", Gold);
             language = ButtonOf("English", "Français", (s, e) => { french = !french; Translate(); });
             language.AutoSize = true;
             language.MinimumSize = new Size(98, 36);
@@ -142,7 +142,7 @@ namespace NitroBuilder
             AddPath(destination, "Dossier de destination", "Output folder", () => { if (cancellation == null) ChooseFolder(destination); });
             destination.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "NitroKart3D Builder");
 
-            apk = ButtonOf("Générer l’APK Android 2.1", "Build Android APK 2.1", async (s, e) =>
+            apk = ButtonOf("Générer l’APK Android 2.2", "Build Android APK 2.2", async (s, e) =>
             {
                 string input = ipa.Text.Trim();
                 if (input.Length == 0) { SetStatus("Sélectionnez l’IPA 1.7.7.", "Select the 1.7.7 IPA."); return; }
@@ -338,13 +338,13 @@ namespace NitroBuilder
             destination.Clear();
             french = true;
             Translate();
-            if (cancel.Visible || copyLog.Enabled || apk.Text != "Générer l’APK Android 2.1" || copyLog.Text != "Copier le journal")
+            if (cancel.Visible || copyLog.Enabled || apk.Text != "Générer l’APK Android 2.2" || copyLog.Text != "Copier le journal")
                 throw new InvalidOperationException("French initial controls are incorrect.");
             if (!language.Visible || !language.Parent.ClientRectangle.Contains(language.Bounds))
                 throw new InvalidOperationException("Language selector is outside the header.");
             CaptureWindow(path);
             language.PerformClick();
-            if (french || language.Text != "Français" || apk.Text != "Build Android APK 2.1" || copyLog.Text != "Copy log" || ipa.AccessibleName.IndexOf("IPA", StringComparison.Ordinal) < 0)
+            if (french || language.Text != "Français" || apk.Text != "Build Android APK 2.2" || copyLog.Text != "Copy log" || ipa.AccessibleName.IndexOf("IPA", StringComparison.Ordinal) < 0)
                 throw new InvalidOperationException("Language switch failed.");
             CaptureWindow(Path.ChangeExtension(path, ".en.png"));
             destination.Text = Path.Combine(Path.GetDirectoryName(path), "ui-operation");

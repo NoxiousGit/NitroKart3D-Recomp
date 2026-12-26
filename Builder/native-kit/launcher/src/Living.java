@@ -115,11 +115,27 @@ final class Living extends View implements SensorEventListener {
     @Override protected void onDetachedFromWindow() {
         getContext().getContentResolver().unregisterContentObserver(motion);removeCallbacks(resync);visible=false; stop(); super.onDetachedFromWindow();
     }
+    private boolean foreground;
+    void foreground(boolean active){
+        foreground=active;
+        sync();
+        if(active && backdrop!=null)backdrop.invalidate();
+    }
+    private boolean canAnimate(){
+        return foreground && visible && hasWindowFocus() && isAttachedToWindow();
+    }
     void sync() {
-        if (!ready || !visible || !hasWindowFocus() || !isAttachedToWindow() || !ValueAnimator.areAnimatorsEnabled()) {
+        if (!ready || !isAttachedToWindow() || !ValueAnimator.areAnimatorsEnabled()) {
             stop(); return;
         }
+        if(!canAnimate()){suspendFrames();return;}
         if (running || failed || loader!=null) return;
+        if(scene.art!=null){
+            running=true;
+            deadline=lastNs=frameNs=nextPoll=0;
+            invalidate();
+            return;
+        }
         int token=++generation;
         File base=getContext().getFilesDir(), cache=getContext().getCacheDir();
         loader=new Thread(()->{
@@ -133,20 +149,25 @@ final class Living extends View implements SensorEventListener {
                 loader=null;
                 if(loaded==null){failed=true;return;}
                 scene=next;scene.art=loaded;
-                running=true;
                 deadline=lastNs=frameNs=simTicks=nextPoll=0;cadence=late=steps=0;touched=0;opened=SystemClock.uptimeMillis();
-                residue=0; tilt=0; invalidate(); sense(true);
+                residue=0; tilt=0;
+                sync();
             });
         },"Living-art");
         loader.start();
     }
-    void stop(){
+    // Focus loss suspends work but keeps the same track, kart positions and artwork.
+    private void suspendFrames(){
+        running=false;
         choreographer.removeFrameCallback(vsync);
-        dragging=false;requestRate(0);
+        removeCallbacks(preparePoses);removeCallbacks(frame);
+        dragging=false;sense(false);requestRate(0);
+    }
+    void stop(){
+        suspendFrames();
         generation++;
         if(loader!=null){loader.interrupt();loader=null;}
-        removeCallbacks(preparePoses);removeCallbacks(frame);sense(false);
-        if(running){running=false;scene.release();scene.art=null;scene=new Stage();invalidate();if(backdrop!=null)backdrop.invalidate();}
+        if(scene.art!=null){scene.release();scene.art=null;scene=new Stage();invalidate();if(backdrop!=null)backdrop.invalidate();}
     }
     void sense(boolean on){
         if(gravity==null || sensing==on)return;
@@ -265,7 +286,15 @@ final class Living extends View implements SensorEventListener {
         else choreographer.postFrameCallbackDelayed(vsync,delay);
     }
     @Override protected void onDraw(Canvas canvas){
-        if(!running)return;
+        if(!running){
+            if(scene.art!=null && scene.w>0 && scene.h>0){
+                // A system overlay can invalidate the display list even while suspended.
+                if(simTicks!=0)scene.mix((float)residue);
+                scene.draw(canvas);
+                if(simTicks!=0)scene.restore();
+            }
+            return;
+        }
         if(!ValueAnimator.areAnimatorsEnabled()){stop();return;}
         if(scene.w!=getWidth()||scene.h!=getHeight()){
             scene.release();scene.w=getWidth();scene.h=getHeight();scene.reset();

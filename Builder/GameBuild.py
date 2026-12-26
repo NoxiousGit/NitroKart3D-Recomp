@@ -18,16 +18,16 @@ EXPECTED = {
     "startup.ll": "24884583019ac5dd4da0577eb4de9434f9c3a09ca8c42422280d9c18c78b3bfd",
     "ifuse_bindings.h": "331c9168383bdf4f94891b7a8dc1b2337c2fc5dcc835e843f726069624f780b8",
     "objc-bindings.json": "4648feffad057bebbaeffc38a0906757a9f20dc58b414ef3c1b326e45c8bb6ca",
-    "graphics-menu-rc105.o": "1eb3481379fce4c8eddabce237e793c7e6775d8a111618b8e9dbffb8ca91466c",
+    "graphics-menu-22.o": "5e5cf5a17b01a439f42aa84595e0f07ca58bf60569d8a5780f46b371f61fdff8",
 }
-ELF = "b86aff0dab99d6fc96c43913fa1df6525f8165a50291955352ce0823633f1ab6"
+ELF = "16bc7980963227ef6574545265c8cee481c17f7e3fb55963890fc5a1e06d3ab7"
 IMAGE = Path("out/ios-analysis/CBNK1/iFuse")
 IPA_SHA = "1694c8a249be4c062e2664b649ada70ee4fc18b4aed4db086b4ce392eff181e1"
-DEX = "434726591f434ccd51dbb490524a6ad20985d1fa1bc62c9aaff198ffc3d69649"
+DEX = "1f3bdc28db97f6dd9fb8773aa36c6d5a2a27b7a08b68a4682f4c6ed128489de6"
 APK = "NitroKart3D-Android.apk"
 LIBRARY = "libifuse_startup.so"
 IMAGE_SHA = "fd8efeb2abe0ef1fc477fc4e7340f7c8ec46db2d0b25dc9f61b4d283044056b5"
-RECIPE_SHA = "3ab30512935c121588cd8b887b609590cfa20e3631c7c40d3609f19aeb9e5e42"
+RECIPE_SHA = "315edd7a946899cba59685d1ba50c7c881cfae65aabb6fe85e6dd72cc0f640af"
 NDK_TOOLS = {
     "clang.exe": "f2e1b93d9dd27b847773e7de61b00f1b49ae27eb20ba434297cc020f768a1dfb",
     "clang++.exe": "3da8eb6f49b741ab885854665f10d3793822232f133f8c0233a8a4cb32c97dc0",
@@ -160,8 +160,8 @@ def build_runtime(stage, host_plan, builder, ndk, env, checkpoint=None):
         check(output / name, EXPECTED[name])
     call("verify-aot", script("check_release_aot.py", output / "startup.ll"), static)
     phase(4, "Generating a new ARM64 guest object")
-    guest = output / "graphics-menu-rc105.o"
-    cached_guest = checkpoint / "graphics-menu-rc105.o" if checkpoint is not None else None
+    guest = output / "graphics-menu-22.o"
+    cached_guest = checkpoint / "graphics-menu-22.o" if checkpoint is not None else None
     if cached_guest is not None and cached_guest.is_file():
         check(cached_guest, EXPECTED[guest.name])
         shutil.copyfile(cached_guest, guest)

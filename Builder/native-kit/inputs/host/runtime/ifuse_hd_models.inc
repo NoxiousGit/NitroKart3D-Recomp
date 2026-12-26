@@ -313,7 +313,7 @@ static void hd_model_preload(Graphics *g) {
             g->hd_lod_warm_done = true;
             if (g->hd_lod_warm_cursor)
                 __android_log_print(ANDROID_LOG_INFO, TAG, "HD LOD preload complete draws=%u mode=%s",
-                                    g->hd_lod_warm_cursor, g->hd_lod_baseline ? "lod1" : "dynamic");
+                                    g->hd_lod_warm_cursor, "lod1");
             return;
         }
         if (draw.rgba && !hd_model_atlas_large(&draw)) hd_model_atlas(g, &draw, original);
@@ -332,54 +332,16 @@ static int hd_diagnostic_kart_slot(const Graphics *g) {
 }
 #endif
 
-static unsigned hd_model_vehicle_lod(Runtime *rt) {
+// Called at the Render argument boundary only, after Cart::prerender
+// decides visibility. Never change the cart, distance field, or update path.
+uint32_t hd_visible_vehicle_level(uint32_t original) {
+    Runtime *rt = trace_runtime;
+    if (!rt || !rt->hd_enabled || !rt->graphics.hd_models || original > 3) return original;
     Graphics *g = &rt->graphics;
-    const bool ready = (g->hd_lod_warm_done && g->hd_lod_warm_cursor)
-#ifdef IFUSE_HD_MODEL_DIAGNOSTICS
-        || rt->hd_diagnostic_fixed_workload
-#endif
-        ;
-    if (!g->hd_trace_cart || g->hd_lod_baseline || !ready ||
-        !g->probe.rendering || !g->probe.have_pose || g->hd_lod_frame != g->presentation_count ||
-        g->hd_trace_cart == g->hd_race_carts[0]) return 1;
-    unsigned slot = 1;
-    while (slot < 6 && g->hd_race_carts[slot] != g->hd_trace_cart) ++slot;
-    if (slot == 6) return 1;
-    if (g->hd_lod_carts[slot].cart == g->hd_trace_cart && g->hd_lod_carts[slot].frame == g->presentation_count)
-        return g->hd_lod_carts[slot].level & HD_MODEL_LOD_ECONOMY ? 3 : g->hd_lod_carts[slot].level;
-    if (g->hd_lod_view_frame != g->presentation_count) {
-        GLfloat projection[16];
-        glGetFloatv(GL_PROJECTION_MATRIX, projection);
-        g->hd_lod_vertical = hd_vehicle_lod_vertical_scale(projection);
-        g->hd_lod_view_frame = g->presentation_count;
-    }
-    const int32_t *camera = g->probe.camera;
-    const int32_t *cart = g->probe.cart[slot];
-    float direction[3], position[3];
-    for (unsigned i = 0; i < 3; ++i) {
-        direction[i] = (float)((int64_t)camera[i+3] - camera[i]) / 65536.f;
-        position[i] = (float)((int64_t)cart[i+3] - camera[i]) / 65536.f;
-    }
-    const float length = sqrtf(direction[0]*direction[0] + direction[1]*direction[1] + direction[2]*direction[2]);
-    const float distance = sqrtf(position[0]*position[0] + position[1]*position[1] + position[2]*position[2]);
-    const float depth = length > .001f ? (direction[0]*position[0] + direction[1]*position[1] + direction[2]*position[2]) / length : 0.f;
-    const unsigned previous = g->hd_lod_carts[slot].cart == g->hd_trace_cart &&
-        g->presentation_count - g->hd_lod_carts[slot].frame <= 4 ? g->hd_lod_carts[slot].level : 1;
-    unsigned level = 2;
-    if (depth > .01f && g->hd_lod_vertical > .01f) {
-        const float height = 2.4f * 160.f * g->hd_lod_vertical / depth;
-        level = hd_vehicle_lod_near(previous, height) ? 1 :
-            hd_vehicle_lod_select(previous & ~HD_MODEL_LOD_ECONOMY, height, distance);
-        const uint32_t *driver = guest_memory(rt, g->hd_trace_cart + 0xd4u, sizeof *driver);
-        // Keep Dingodile's cockpit detail a little longer during an overtake.
-        const float economy_height = driver && *driver == 7 ? height + 7.f : height;
-        if (level == 2 && hd_vehicle_lod_economy(previous & HD_MODEL_LOD_ECONOMY, economy_height, distance))
-            level |= HD_MODEL_LOD_ECONOMY;
-    }
-    g->hd_lod_carts[slot].cart = g->hd_trace_cart;
-    g->hd_lod_carts[slot].frame = g->presentation_count;
-    g->hd_lod_carts[slot].level = level;
-    return level & HD_MODEL_LOD_ECONOMY ? 3 : level;
+    if (!g->hd_trace_cart || g->hd_trace_cart == g->hd_race_carts[0]) return original;
+    const uint32_t *parts = guest_readable_memory(rt, g->hd_trace_cart_data, 8);
+    // Only replace the draw argument if the detailed chassis is resident.
+    return parts && parts[1] ? 0u : original;
 }
 
 void hd_model_pose(uint32_t mesh, uint32_t matrices) {
@@ -420,6 +382,9 @@ enum { HD_CART_TRACE_BYTES = 0x4b4 };
 
 void hd_vehicle_owner(uint32_t cart, uint32_t data) {
     if (!trace_runtime) return;
+    trace_runtime->graphics.hd_polar_crash_wheels = false;
+    trace_runtime->graphics.hd_axle_layout = HD_AXLE_ORIGINAL;
+    trace_runtime->graphics.hd_axle_wheels_drawn = false;
     trace_runtime->graphics.hd_trace_cart = cart;
     trace_runtime->graphics.hd_trace_cart_data = data;
     trace_runtime->graphics.hd_wheel_chassis = NULL;
@@ -554,6 +519,142 @@ static void hd_cart_trace_end(Graphics *g, const HdCartTrace *trace, const HdSou
     }
 }
 
+/* Convert a displacement along the chassis up axis to wheel-local axes.
+ * This runs after steering, rolling and guest wheel scale. The inverse
+ * of the wheel basis prevents the offset from rotating with the tread. */
+static float hd_wheel_visual_height(const uint8_t *chassis, unsigned wheel) {
+    static const struct { uint8_t identity[32]; float front, rear; } fits[] = {
+        {{0xe0,0xb7,0x05,0x38,0x7d,0x33,0x1b,0x14,0xdb,0xc3,0x08,0x85,0xa3,0xf5,0x07,0x85,0xa6,0x7b,0x04,0xac,0xe8,0x08,0xb4,0x0b,0xf9,0x8d,0xbd,0x08,0xa0,0x4d,0x24,0x15}, 0.070000f, 0.075000f}, // Crash
+        {{0xe7,0x09,0x0e,0x89,0xe6,0x80,0xb3,0x8b,0xe1,0xb6,0xb8,0xcf,0x8f,0xa2,0xc3,0x45,0x3a,0x8c,0x85,0x8c,0xa8,0xe3,0x51,0x55,0x0f,0xf4,0x21,0x8c,0x09,0x7a,0xa0,0xe1}, 0.070000f, 0.075000f}, // Crash
+        {{0xaf,0xc3,0x42,0x44,0xd8,0x0c,0xa6,0x74,0xc5,0xed,0xf7,0xcd,0x0e,0x03,0x17,0xba,0x33,0x1d,0x25,0x31,0xe7,0x9b,0xfa,0xa4,0x2e,0xf9,0x0e,0x0a,0x74,0xe1,0xee,0xf0}, 0.070000f, 0.075000f}, // Crash
+        {{0xc3,0xc1,0xae,0xdd,0x7d,0xf8,0xe2,0xb0,0xe8,0x17,0x30,0xe3,0x27,0xe8,0x0b,0xec,0xc4,0x36,0xae,0x8c,0xef,0xdb,0x5c,0xc9,0xf0,0x7d,0x62,0x1b,0xbe,0x0b,0x50,0xd5}, 0.070000f, 0.075000f}, // Crash
+        {{0x02,0x12,0xd2,0x94,0x6b,0x9b,0xac,0x23,0x3b,0x3f,0x7d,0x02,0x7d,0xaa,0x98,0xc0,0x32,0xb0,0x49,0xb8,0x4e,0x31,0x21,0x21,0x9b,0xeb,0x9f,0x19,0x2c,0x43,0x84,0xcc}, 0.030000f, 0.030000f}, // Cortex
+        {{0x17,0x77,0xa3,0xf6,0x60,0x68,0xb7,0x36,0x37,0x89,0xeb,0x11,0x8e,0x93,0x21,0x3a,0xf1,0x72,0xcb,0x9e,0xba,0xb0,0x09,0x30,0xd5,0x25,0x14,0x79,0x1a,0x2c,0x9b,0x6f}, 0.030000f, 0.030000f}, // Cortex
+        {{0x10,0xbf,0x9c,0xa4,0xb0,0xbc,0x50,0x89,0xb5,0x60,0xdb,0x0b,0x8c,0x97,0xaf,0xb4,0xf4,0xc6,0x02,0x11,0x6c,0x48,0xbb,0x2e,0xaf,0x2a,0xd3,0xaf,0xdc,0x45,0x0b,0x40}, 0.030000f, 0.030000f}, // Cortex
+        {{0x28,0xeb,0x5a,0xdf,0xf1,0xbc,0x0c,0xa6,0x99,0x06,0x64,0xee,0xba,0x79,0x3e,0xad,0xe4,0x6f,0x71,0xe9,0xdd,0x16,0x92,0xc1,0x7d,0xc8,0x66,0x8b,0xd8,0xa9,0x7f,0x80}, 0.125000f, 0.125000f}, // Coco
+        {{0xb7,0x42,0xc9,0x52,0xd8,0x39,0x22,0xa8,0x0f,0x7f,0xd0,0x00,0x47,0x5c,0x0d,0xdf,0x41,0xde,0xc1,0xb6,0x4d,0x6e,0x03,0x0f,0x79,0xbe,0x48,0xc6,0x5e,0x2f,0x2b,0x58}, 0.125000f, 0.125000f}, // Coco
+        {{0x50,0xef,0xf2,0xda,0x99,0xf9,0x1c,0xba,0xed,0xf7,0x43,0xea,0x84,0x4d,0x97,0xf8,0x2a,0x38,0x35,0xae,0xea,0xa4,0x2a,0x81,0xb1,0x98,0x4b,0x3b,0x93,0xc9,0xdd,0x9d}, 0.125000f, 0.125000f}, // Coco
+        {{0xdd,0x13,0x0b,0x8e,0x15,0x23,0xe2,0xfb,0x86,0x69,0x8b,0x25,0x57,0xdd,0x9d,0x8d,0xa2,0x55,0x7b,0xbb,0xf2,0xa5,0x68,0x1a,0x83,0xbe,0xd8,0x00,0x5c,0x4f,0xa3,0x0c}, 0.115000f, 0.125000f}, // Dingodile
+        {{0xbe,0xd8,0xff,0xae,0xe2,0xf9,0x48,0xf0,0x87,0xaf,0x50,0x1e,0xfc,0xce,0x18,0xf8,0x06,0x07,0x42,0x32,0x42,0x8b,0xfd,0xab,0xf8,0x69,0x4f,0xe1,0xd1,0xe8,0xe6,0x0c}, 0.115000f, 0.125000f}, // Dingodile
+        {{0x7a,0xf6,0xdb,0x14,0xc0,0x2d,0xa8,0x60,0x62,0x79,0x62,0x3d,0x07,0x3b,0x99,0xc1,0xaa,0xfe,0xe5,0xc8,0xb7,0x1c,0xb7,0x06,0xb5,0xe7,0xa8,0x90,0x29,0xc8,0xd1,0x91}, 0.115000f, 0.125000f}, // Dingodile
+        {{0x3b,0xe1,0xff,0x43,0x64,0x58,0xfc,0x10,0xa2,0x0d,0x24,0xba,0x98,0x12,0xdc,0xb8,0x5a,0x85,0x64,0xd5,0x63,0x52,0x0d,0xb6,0xe4,0x3a,0x70,0xfc,0x5c,0x28,0x51,0x09}, 0.000000f, -0.035000f}, // Polar
+        {{0x2e,0xec,0xd4,0x23,0xce,0x1b,0x44,0xa6,0xbf,0x02,0x3e,0x26,0xda,0xe3,0x7b,0xc5,0x7d,0xc1,0x03,0x0b,0xf0,0x02,0xd9,0xbc,0x50,0x06,0x02,0xc1,0x57,0x0d,0xe1,0xea}, 0.000000f, -0.035000f}, // Polar
+        {{0x5c,0x96,0xdc,0x54,0x58,0xd1,0x6a,0xd7,0x02,0x70,0x93,0x5c,0xc8,0x6c,0x5c,0x26,0xa6,0x5f,0x0a,0x2c,0x30,0xe5,0x59,0x7a,0xed,0xa9,0xa9,0xc7,0xfb,0x18,0x9c,0x9e}, 0.000000f, -0.035000f}, // Polar
+        {{0xe4,0x52,0x82,0xe9,0x8e,0x5c,0x2d,0x79,0xae,0xcf,0xb6,0x84,0x6c,0x5b,0xb3,0x02,0x31,0xfc,0x2f,0x57,0xe5,0xb2,0x4b,0xf9,0xaa,0x6e,0xb9,0xf9,0x5f,0x68,0xbd,0xef}, 0.115000f, 0.115000f}, // Ripper Roo
+        {{0x00,0xc4,0x61,0x6f,0xdf,0xce,0x9c,0xb3,0xb8,0xbd,0xd7,0xc1,0x9d,0x35,0x93,0xad,0x0d,0xc2,0x9b,0x88,0xa5,0x91,0x50,0x0e,0x33,0x88,0xa0,0xbc,0x51,0x1d,0x48,0xaa}, 0.115000f, 0.115000f}, // Ripper Roo
+        {{0x7c,0xfb,0x5e,0x3c,0x10,0xc8,0xec,0x84,0x1e,0x63,0x17,0x84,0x0b,0x94,0x8a,0xcd,0xb8,0x4a,0x76,0x09,0x63,0x9e,0x0e,0x1a,0x99,0xdc,0x15,0xb1,0x83,0x95,0xc5,0x17}, 0.115000f, 0.115000f}, // Ripper Roo
+        {{0x50,0x9d,0x8a,0x29,0x4a,0xc4,0xe0,0x26,0xd3,0xd3,0xa6,0xed,0xd1,0x5f,0x5e,0xdb,0xbc,0x48,0xdd,0x2d,0x0b,0x0e,0xfd,0xb6,0xf7,0x01,0x3d,0x63,0x0b,0x85,0xff,0xe6}, 0.115000f, 0.115000f}, // Ripper Roo
+        {{0x09,0x00,0x13,0x39,0xc4,0x2a,0x77,0x2f,0xb4,0xee,0x43,0x35,0x4a,0xe7,0x01,0xd7,0xe6,0x65,0x19,0x95,0x5d,0x6b,0x8b,0x09,0xdd,0xc8,0xd8,0xe3,0xdd,0x99,0xc6,0xcd}, 0.050000f, 0.050000f}, // Oxide
+        {{0x5f,0x58,0x11,0xfc,0x52,0x37,0x6d,0xb6,0x6b,0x85,0x75,0x18,0x0f,0x09,0xe8,0xbd,0x36,0x79,0x82,0x72,0x35,0x55,0x72,0xc7,0x52,0x4c,0x96,0xed,0xda,0x2e,0x96,0xa4}, 0.050000f, 0.050000f}, // Oxide
+        {{0x89,0xc5,0xd6,0xdf,0x6c,0xda,0xe3,0xa1,0xd0,0xff,0x90,0x07,0x62,0x9d,0xcb,0x52,0x59,0xe4,0x48,0xb1,0xf7,0x0a,0x91,0x86,0xc1,0x41,0xec,0x7c,0x67,0xbf,0x2e,0xb0}, 0.050000f, 0.050000f}, // Oxide
+        {{0x88,0x47,0x5c,0x1c,0x9d,0xff,0xf7,0x2a,0x19,0x51,0x80,0xfa,0x85,0x9a,0x29,0x02,0x41,0x8c,0x3c,0x6c,0xd7,0xf3,0x63,0x2c,0x98,0x35,0x12,0x33,0xd9,0xb6,0xef,0xfd}, 0.050000f, 0.050000f}, // Oxide
+        {{0xce,0xc2,0xd3,0xc7,0x78,0x12,0xe1,0xcb,0xeb,0x4b,0xef,0x53,0x05,0xa7,0xa0,0xeb,0xc6,0x07,0x4a,0xbf,0xd2,0x3a,0xb4,0x33,0x3c,0x9a,0x24,0x2e,0xbe,0xdb,0x76,0x85}, 0.145000f, 0.145000f}, // Yaya
+        {{0x59,0x8f,0xba,0x22,0xbc,0x9b,0x5a,0xea,0xa0,0x48,0x0e,0xea,0xa6,0x7d,0xe9,0x59,0x3f,0x8a,0xd3,0x46,0xf1,0x60,0x92,0x68,0xc7,0x1b,0xf5,0xd3,0x6d,0x8f,0xe2,0xe3}, 0.145000f, 0.145000f}, // Yaya
+        {{0xfa,0x7c,0x59,0x36,0x69,0x69,0x04,0x2b,0xf3,0xd3,0x05,0x5e,0xcb,0xa8,0xff,0x3f,0x72,0x15,0xcd,0x92,0x7e,0x94,0xee,0x4a,0x67,0x27,0xe9,0xa2,0xaf,0x3d,0xbd,0xab}, 0.145000f, 0.145000f}, // Yaya
+        {{0x0a,0x0f,0x6d,0xf4,0xeb,0x6f,0xac,0xee,0x6d,0x16,0x2a,0x40,0x91,0x98,0xb0,0xe2,0xb9,0x86,0x63,0xbd,0xa1,0x0d,0xa8,0xc6,0x92,0x4e,0x3a,0x46,0x39,0x72,0xbe,0x7a}, 0.145000f, 0.145000f}, // Yaya
+    };
+    if (!chassis || wheel < 1 || wheel > 4) return 0.f;
+    for (unsigned i = 0; i < sizeof fits / sizeof fits[0]; ++i)
+        if (!memcmp(chassis, fits[i].identity, sizeof fits[i].identity))
+            return wheel <= 2 ? fits[i].front : fits[i].rear;
+    return 0.f;
+}
+
+static void hd_wheel_translate_eye(const float delta[3]) {
+    GLfloat matrix[16];
+    glGetFloatv(GL_MODELVIEW_MATRIX, matrix);
+    // Fixed-point interpolation can make the columns slightly nonorthogonal.
+    float cofactors[3][3], local[3];
+    for (unsigned axis = 0; axis < 3; ++axis) {
+        const float *a = matrix + ((axis+1)%3)*4;
+        const float *b = matrix + ((axis+2)%3)*4;
+        cofactors[axis][0] = a[1]*b[2]-a[2]*b[1];
+        cofactors[axis][1] = a[2]*b[0]-a[0]*b[2];
+        cofactors[axis][2] = a[0]*b[1]-a[1]*b[0];
+    }
+    const float det = matrix[0]*cofactors[0][0] + matrix[1]*cofactors[0][1] + matrix[2]*cofactors[0][2];
+    if (!isfinite(det) || fabsf(det)<.000001f) return;
+    for (unsigned axis = 0; axis < 3; ++axis) {
+        local[axis] = (cofactors[axis][0]*delta[0] + cofactors[axis][1]*delta[1] + cofactors[axis][2]*delta[2]) / det;
+        if (!isfinite(local[axis]) || fabsf(local[axis]) > 1.f) return;
+    }
+    glTranslatef(local[0], local[1], local[2]);
+}
+
+static void hd_wheel_translate_up(const float up[3], float lift) {
+    const float delta[3] = {lift*up[0], lift*up[1], lift*up[2]};
+    hd_wheel_translate_eye(delta);
+}
+
+// Crash's stock graphical layout. Polar keeps its original steering, spin
+// and suspension updates. Only the HD presentation origin changes.
+static const int32_t hd_crash_wheel_center[4][3] = {
+    {-65536, -21627, -81920}, {65536, -21627, -81920},
+    {-65536, -21627,  72090}, {65536, -21627,  72090}
+};
+static const float hd_polar_visual_origin = -.133333333f;
+// RC7 tread radius after its original .80 scale minus the RC10 tread radius.
+static const int32_t hd_polar_radius_recovery = 5646; // .08615 chassis units in Q16.
+static const int32_t hd_cortex_front_inset = 26214; // .40 chassis units in Q16.
+
+static void hd_polar_near_wheel(Runtime *rt, unsigned slot) {
+    Graphics *g = &rt->graphics;
+    const int32_t *visual = guest_readable_memory(rt, g->hd_trace_cart_data, 0x3c);
+    const int32_t *layout = visual ? guest_readable_memory(rt, (uint32_t)visual[0x24/4], 0x3c) : NULL;
+    if (!layout || slot >= 4) return;
+    const int32_t scale = layout[(slot < 2 ? 0x34 : 0x38)/4];
+    if (scale < 32768 || scale > 98304) return;
+    const int32_t *old = layout + 1 + 3*slot;
+    const int32_t *center = hd_crash_wheel_center[slot];
+    const float* body = g->hd_polar_chassis_view;
+    float target[3];
+    float height = hd_polar_visual_origin;
+    if (g->probe.rendering) {
+        const float up_scale = sqrtf(body[4]*body[4]+body[5]*body[5]+body[6]*body[6]);
+        if (up_scale > .01f) height += (slot < 2 ? .070f : .075f) / up_scale;
+    }
+    for (unsigned axis=0;axis<3;++axis)
+        target[axis] = (center[axis] - old[axis]) / 65536.f;
+    target[1] += height;
+    const float delta[3] = {
+        body[0]*target[0]+body[4]*target[1]+body[8]*target[2],
+        body[1]*target[0]+body[5]*target[1]+body[9]*target[2],
+        body[2]*target[0]+body[6]*target[1]+body[10]*target[2]
+    };
+    hd_wheel_translate_eye(delta);
+    const float factor=65536.f/scale;
+    glScalef(factor,factor,factor);
+}
+
+static void hd_wheel_basis(const float matrix[16], float up[3]) {
+    const float n = sqrtf(matrix[4]*matrix[4]+matrix[5]*matrix[5]+matrix[6]*matrix[6]);
+    for (unsigned axis = 0; axis < 3; ++axis)
+        up[axis] = isfinite(n) && n > .000001f ? matrix[4+axis]/n : 0.f;
+}
+
+enum { HD_POLAR_STOCK_SHADOW = 0x80598u, HD_CRASH_STOCK_SHADOW = 0x803acu };
+
+static bool hd_draw_polar_shadow(Runtime *rt, const uint32_t *args) {
+    Graphics *g = &rt->graphics;
+    // CartData::RenderShadow. Keep its ground orientation, depth range,
+    // blend, colour and alpha. The HD body uses the corresponding Crash footprint.
+    if (!rt->hd_enabled || !g->probe.rendering || (args[14] & ~1u) != 0x67b02u ||
+        args[0] != GL_TRIANGLE_FAN || args[1] || args[2] != 4 ||
+        g->vertices.address != HD_POLAR_STOCK_SHADOW || g->vertices.type != GL_FIXED ||
+        g->vertices.components != 3 || g->vertices.stride != 12 ||
+        !hd_models_polar_crash_shadow(g->hd_models)) return false;
+    const uint32_t *caller = guest_readable_memory(rt, args[7], 8);
+    if (!caller || (caller[1] & ~1u) != 0xd640u) return false;
+    const void *crash = guest_readable_memory(rt, HD_CRASH_STOCK_SHADOW, 6 * 12);
+    const void *polar = guest_readable_memory(rt, HD_POLAR_STOCK_SHADOW, 4 * 12);
+    if (!crash || !polar) return false;
+    glVertexPointer(3, GL_FIXED, 12, crash);
+    COMPARE_DRAW(GL_TRIANGLE_FAN, 0, 6, 0, NULL, 0);
+    glDrawArrays(GL_TRIANGLE_FAN, 0, 6);
+    glVertexPointer(3, GL_FIXED, 12, polar);
+    return true;
+}
+
 static bool hd_draw_distant_wheels(Runtime *rt, const HdReplacementDraw wheels[2], const uint8_t *chassis,
                                   GLint original, bool with_normals) {
     Graphics *g = &rt->graphics;
@@ -563,22 +664,37 @@ static bool hd_draw_distant_wheels(Runtime *rt, const HdReplacementDraw wheels[2
     if (!layout) return false;
     const GLuint atlases[] = {hd_model_atlas(g, &wheels[0], original), hd_model_atlas(g, &wheels[1], original)};
     if (!atlases[0] || !atlases[1]) return false;
+    float up[3] = {0};
+    if (g->probe.rendering) {
+        GLfloat matrix[16];
+        glGetFloatv(GL_MODELVIEW_MATRIX, matrix);
+        hd_wheel_basis(matrix, up);
+    }
     for (unsigned slot = 0; slot < 4; ++slot) {
         const unsigned side = slot & 1u;
         const HdReplacementDraw *draw = &wheels[side];
         const float *vertices = draw->vertices;
-        const int32_t *center = layout + 1 + 3*slot;
-        const GLfixed y = (GLfixed)((uint32_t)center[1] - (uint32_t)visual[0x30/4+slot]);
+        const bool polar = g->hd_polar_crash_wheels;
+        const int32_t *center = polar ? hd_crash_wheel_center[slot] : layout + 1 + 3*slot;
+        const bool centered_cortex = g->hd_axle_layout == HD_AXLE_CORTEX_CENTERED;
+        const int32_t inset_x = centered_cortex && slot < 2 ?
+            (side ? -hd_cortex_front_inset : hd_cortex_front_inset) : 0;
+        const int32_t raise_y = g->hd_axle_layout == HD_AXLE_POLAR_CENTERED ? hd_polar_radius_recovery : 0;
+        const GLfixed y = (GLfixed)((uint32_t)(center[1] + raise_y) - (uint32_t)visual[0x30/4+slot]);
         const GLfixed spin = side ? (GLfixed)(0u - (uint32_t)visual[0x28/4]) : visual[0x28/4];
-        const GLfixed scale = layout[(slot < 2 ? 0x34 : 0x38)/4];
+        const GLfixed scale = polar ? 65536 : layout[(slot < 2 ? 0x34 : 0x38)/4];
         glPushMatrix();
-        glTranslatex(center[0], y, center[2]);
+        glTranslatex(center[0] + inset_x, y, center[2]);
+        if (polar) glTranslatef(0, hd_polar_visual_origin, 0);
         if (side) glRotatex(180*65536, 0, 65536, 0);
         if (slot < 2 && visual[0x2c/4]) glRotatex(visual[0x2c/4], 0, 65536, 0);
         glRotatex(spin, 65536, 0, 0);
         if (scale) glScalex(scale, scale, scale);
         const int32_t inset = hd_vehicle_front_axle_inset(chassis, slot + 1);
-        if (inset) glTranslatex(inset, 0, 0);
+        if (inset && !centered_cortex) glTranslatex(inset, 0, 0);
+        const float lift = !g->probe.rendering ? 0.f :
+            polar ? (slot < 2 ? .070f : .075f) : hd_wheel_visual_height(chassis, slot+1);
+        if (lift) hd_wheel_translate_up(up, lift);
         glBindTexture(GL_TEXTURE_2D, atlases[side]);
         const GLuint *buffers = hd_model_prepare_buffers(g, draw, false, hd_model_buffer_slot(g, draw));
         const GLuint index = buffers ? buffers[0] : 0, vbo = buffers ? buffers[1] : 0;
@@ -937,6 +1053,9 @@ static bool hd_draw_replacement(Runtime *rt, const uint8_t *indices, unsigned in
             if (!source.bind_positions) return false;
         } else if (!hd_model_data(rt, g->hd_model)) return false;
     }
+    // The chassis pass already submitted all four wheels for this owner.
+    if (g->hd_axle_wheels_drawn && !source.bones && !g->hd_scene_model &&
+        g->hd_trace_wheel >= 1 && g->hd_trace_wheel <= 4) return true;
     const bool rigidBody = !source.bones && !g->hd_scene_model && !g->hd_trace_wheel;
     const bool mask_anchor = rigidBody && source.material == 2 && source.vertices == 52 &&
         source.indices == 96 && index_width == 1;
@@ -994,7 +1113,7 @@ static bool hd_draw_replacement(Runtime *rt, const uint8_t *indices, unsigned in
         (g->hd_trace_wheel || g->hd_wheel_chassis_mesh == g->hd_model);
     const uint8_t *chassis = same_chassis ? g->hd_wheel_chassis : NULL;
     HdReplacementDraw replacement;
-    const unsigned lod = g->hd_scene_model || podium ? 1 : hd_model_vehicle_lod(rt);
+    const unsigned lod = 1; // The base HD mesh is the highest quality for each source identity.
     bool aku = false;
     int status = HD_MODEL_MISSING;
     if (mask_anchor && g->probe.rendering && g->hd_race_carts[0]) {
@@ -1009,7 +1128,7 @@ static bool hd_draw_replacement(Runtime *rt, const uint8_t *indices, unsigned in
     }
     if (podium && source.bones) {
         status = hd_models_draw_podium_pilot(g->hd_models, g->hd_model, &source, posed,
-                                            g->normals_enabled, &replacement);
+                                            g->normals_enabled, podium, &replacement);
     } else if (!aku) {
         status = hd_models_draw_at_lod(g->hd_models, g->hd_model, &source, posed, chassis,
                                       g->hd_trace_wheel, lod, g->normals_enabled, &replacement);
@@ -1082,18 +1201,43 @@ static bool hd_draw_replacement(Runtime *rt, const uint8_t *indices, unsigned in
         if (!rt->hd_alpha_test) glEnable(GL_ALPHA_TEST);
         glAlphaFuncx(GL_GEQUAL, 32768);
     }
-    const int32_t front_inset = g->matrix_mode == GL_MODELVIEW ?
-        hd_vehicle_front_axle_inset(chassis, g->hd_trace_wheel) : 0;
-    if (front_inset) {
+    const bool modelview = g->matrix_mode == GL_MODELVIEW;
+    if (cartBody && modelview) {
+        g->hd_axle_layout = hd_models_last_axle_layout(g->hd_models);
+        g->hd_polar_crash_wheels = g->hd_axle_layout == HD_AXLE_POLAR_RC10 ||
+            g->hd_axle_layout == HD_AXLE_POLAR_CENTERED;
+        if (g->hd_polar_crash_wheels)
+            glGetFloatv(GL_MODELVIEW_MATRIX, g->hd_polar_chassis_view);
+    }
+    const bool polar_wheel = modelview && g->hd_polar_crash_wheels && same_chassis && g->hd_trace_wheel;
+    const bool polar_body = modelview && g->hd_polar_crash_wheels && g->hd_trace_cart &&
+        !g->hd_scene_model && !g->hd_trace_wheel && (cartBody || source.bones);
+    const int32_t front_inset = modelview ? hd_vehicle_front_axle_inset(chassis, g->hd_trace_wheel) : 0;
+    const float lift = !polar_wheel && g->probe.rendering && modelview ?
+        hd_wheel_visual_height(same_chassis ? g->hd_wheel_fit_identity : NULL, g->hd_trace_wheel) : 0.f;
+    const bool transformed = front_inset || lift || polar_wheel || polar_body;
+    if (transformed) {
         // The right-hand transform already mirrors the local X axis.
         glPushMatrix();
-        glTranslatex(front_inset, 0, 0);
+        if (front_inset) glTranslatex(front_inset, 0, 0);
+        if (lift) hd_wheel_translate_up(g->hd_wheel_chassis_up, lift);
+        if (polar_body) glTranslatef(0, hd_polar_visual_origin, 0);
+        if (polar_wheel) hd_polar_near_wheel(rt, g->hd_trace_wheel-1);
     }
+    // DECAL on an RGB diffuse map takes RGB entirely from the texture.
+    // An RGBA atlas would instead mix in the current primary colour at cutout edges.
+    // Retain HD coverage, and leave genuine tints, alpha materials and ghost passes alone.
+    const bool rgb_decal = g->hd_trace_cart && !g->hd_scene_model && !podium &&
+        replacement.rgba && texture > 0 && (GLuint)texture == rt->hd_texture0 &&
+        g->hd_rgb_source[(GLuint)texture % 512] == (GLuint)texture &&
+        g->hd_scene_env == GL_DECAL && !rt->hd_blend_enabled && !rt->hd_alpha_test;
+    if (rgb_decal) glTexEnvx(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
     COMPARE_DRAW(GL_TRIANGLES, 0, (GLsizei)replacement.index_count, GL_UNSIGNED_SHORT, replacement.indices, 0);
     glDrawElements(GL_TRIANGLES, (GLsizei)replacement.index_count, GL_UNSIGNED_SHORT,
                    buffers[0] ? NULL : replacement.indices);
     PROFILE_MODEL_COUNT(MODEL_HD_DRAWS, 1);
-    if (front_inset) glPopMatrix();
+    if (rgb_decal) glTexEnvx(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_DECAL);
+    if (transformed) glPopMatrix();
     if (buffers[0]) glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
     if (vertex_buffer) glBindBuffer(GL_ARRAY_BUFFER, 0);
     if (replacement.alpha_cutout) {
@@ -1114,6 +1258,8 @@ static bool hd_draw_replacement(Runtime *rt, const uint8_t *indices, unsigned in
         hd_podium_draw_report(g, podium, &source, 5);
         return false;
     }
+    if (distant_wheels && g->hd_axle_layout != HD_AXLE_ORIGINAL)
+        g->hd_axle_wheels_drawn = true;
     hd_podium_draw_report(g, podium, &source, 0);
     if (podium && front_inset && !g->hd_podium_cortex_reported) {
         g->hd_podium_cortex_reported = true;
@@ -1138,6 +1284,13 @@ static bool hd_draw_replacement(Runtime *rt, const uint8_t *indices, unsigned in
         g->hd_wheel_chassis_frame = g->presentation_count;
         g->hd_wheel_chassis_mesh = g->hd_model;
         g->hd_wheel_chassis_cart = g->hd_trace_cart;
+        g->hd_wheel_fit_identity = cartBody ? hd_models_last_rigid(g->hd_models) : NULL;
+        if (g->probe.rendering && (hd_wheel_visual_height(g->hd_wheel_fit_identity, 1) ||
+                                 hd_wheel_visual_height(g->hd_wheel_fit_identity, 3))) {
+            GLfloat matrix[16];
+            glGetFloatv(GL_MODELVIEW_MATRIX, matrix);
+            hd_wheel_basis(matrix, g->hd_wheel_chassis_up);
+        }
     }
     if (cartBody && replacement.exhaust) hd_exhaust_register(rt, replacement.exhaust);
     if (!g->hd_model_draw_state[draw_state].logged) {

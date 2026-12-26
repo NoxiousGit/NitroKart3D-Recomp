@@ -27,16 +27,45 @@ static uint32_t create_audio_timer(Runtime *rt, const uint32_t *r) {
     return AUDIO_TIMER;
 }
 
+// The guest still owns playing, pending, sample cursors, callbacks and mixing.
+// Only the main looper accesses this output gate. No parallel mixer or replay.
+static bool audio_permitted(Runtime *rt) {
+    if (!rt->session.foreground) return false;
+    JNIEnv *env = rt->activity->env;
+    if (!rt->audio.permission) {
+        jclass cls = (*env)->GetObjectClass(env, rt->activity->clazz);
+        if (cls) {
+            rt->audio.permission = (*env)->GetMethodID(env, cls, "gameAudioAllowed", "()Z");
+            (*env)->DeleteLocalRef(env, cls);
+        }
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        if (!rt->audio.permission) return false;
+    }
+    jboolean ok = (*env)->CallBooleanMethod(env, rt->activity->clazz, rt->audio.permission);
+    if (!(*env)->ExceptionCheck(env)) return ok;
+    (*env)->ExceptionClear(env);
+    return false;
+}
+
+static void pause_output(AudioQueue *audio) {
+    aaudio_stream_state_t state = AAudioStream_getState(audio->stream);
+    if (state == AAUDIO_STREAM_STATE_STARTING || state == AAUDIO_STREAM_STATE_STARTED) {
+        aaudio_result_t result = AAudioStream_requestPause(audio->stream);
+        if (result != AAUDIO_OK && result != AAUDIO_ERROR_DISCONNECTED)
+            __android_log_print(ANDROID_LOG_WARN, TAG, "AAudio pause status=%d", result);
+    }
+}
+
 static int start_audio_stream(Runtime *rt, uint32_t queue, uint32_t start_time) {
     if (queue != AUDIO_QUEUE_ADDRESS || start_time || !rt->audio.stream) return -50;
-    aaudio_result_t result = AAudioStream_requestStart(rt->audio.stream);
-    if (result != AAUDIO_OK) {
-        __android_log_print(ANDROID_LOG_ERROR, TAG, "AAudio start failed: %s", AAudio_convertResultToText(result));
-        return -66680;
+    if (audio_permitted(rt)) {
+        aaudio_result_t result = AAudioStream_requestStart(rt->audio.stream);
+        if (result != AAUDIO_OK) {
+            __android_log_print(ANDROID_LOG_ERROR, TAG, "AAudio start failed: %s", AAudio_convertResultToText(result));
+            return -66680;
+        }
     }
     rt->audio.playing = true;
-    __android_log_print(ANDROID_LOG_INFO, TAG, "AudioQueue original start accepted by AAudio state=%d",
-                        AAudioStream_getState(rt->audio.stream));
     return 0;
 }
 
@@ -104,6 +133,10 @@ static bool dispatch_playback(Runtime *rt, uint32_t pc) {
 
 static bool pump_audio_playback(Runtime *rt) {
     AudioQueue *audio = &rt->audio;
+    if (audio->playing && audio->stream && !audio_permitted(rt)) {
+        pause_output(audio);
+        return true;
+    }
     if (audio->timer_active) {
         double now;
         if (!cf_absolute_time(&now)) return false;
@@ -116,6 +149,16 @@ static bool pump_audio_playback(Runtime *rt) {
     }
     if (!audio->playing || !audio->stream) return true;
     aaudio_stream_state_t state = AAudioStream_getState(audio->stream);
+    // A pause request is asynchronous. Sample its completion without blocking
+    // rendering, including the case of a rapid Home/return.
+    if (state == AAUDIO_STREAM_STATE_PAUSING)
+        AAudioStream_waitForStateChange(audio->stream, state, &state, 0);
+    if (state == AAUDIO_STREAM_STATE_PAUSED || state == AAUDIO_STREAM_STATE_OPEN) {
+        // A timer callback above can request its first start while focus is pending.
+        if (state == AAUDIO_STREAM_STATE_OPEN && !audio_permitted(rt)) return true;
+        if (AAudioStream_requestStart(audio->stream) != AAUDIO_OK) return true;
+        state = AAudioStream_getState(audio->stream);
+    }
     /* AudioTrack may need the first pending PCM frames to complete its start. */
     if (state != AAUDIO_STREAM_STATE_STARTING && state != AAUDIO_STREAM_STATE_STARTED) return true;
     unsigned frame_bytes = 2u * AAudioStream_getChannelCount(audio->stream);

@@ -28,7 +28,7 @@ typedef struct {
 } HdSceneCacheEntry;
 
 typedef struct HdSceneRegistry {
-    unsigned resources, instances;
+    unsigned resources, instances, wood_frame;
     bool external;
     uint32_t owner, frame;
     HdSceneResource resource[HD_SCENE_MODELS];
@@ -315,9 +315,10 @@ static bool hd_scene_draw(Runtime *rt, const HdSceneInstance *instance) {
         return false;
     }
 
-    GLfloat modelview[16], eye[16];
+    const bool world_space = instance->flags == 0x10000u; // internal, rejected by NHR1 on disk
+    GLfloat modelview[16]={0}, eye[16]={0};
     GLint mode = GL_MODELVIEW;
-    glGetFloatv(GL_MODELVIEW_MATRIX, modelview);
+    if (!world_space) glGetFloatv(GL_MODELVIEW_MATRIX, modelview);
     const bool transform = instance->translate[0] || instance->translate[1] || instance->translate[2] ||
         instance->rotate[0] || instance->rotate[1] || instance->rotate[2] ||
         instance->scale[0] != 1 || instance->scale[1] != 1 || instance->scale[2] != 1;
@@ -335,7 +336,7 @@ static bool hd_scene_draw(Runtime *rt, const HdSceneInstance *instance) {
     const float *extent = r->resource[resource_index].extent;
     const float z = extent[0] * fabsf(eye[2]) + extent[1] * fabsf(eye[6]) + extent[2] * fabsf(eye[10]);
     GLenum error = glGetError();
-    const bool visible = !error && eye[14] - z < 0;
+    const bool visible = !error && (world_space || eye[14] - z < 0);
     bool submitted = false;
     if (visible) {
         for (unsigned i = 1; i < 5; ++i) if (g->hd_scene_server[i]) glDisable(hd_scene_server_states[i]);
@@ -547,4 +548,44 @@ static void hd_scene_close(Graphics *g) {
     }
     free(r);
     g->hd_scene_registry = NULL;
+}
+
+// A world-space limb spans two scene partitions. The second batch
+// also contains ten unrelated triangles. Keep their native submission.
+static uint32_t limb_digest(const uint8_t *p,unsigned n) {
+    uint32_t h=2166136261u;
+    while(n--) h=(h^*p++)*16777619u;
+    return h;
+}
+static bool hd_fairy_limb(Runtime *rt,const uint8_t *indices,unsigned stride) {
+    Graphics *g=&rt->graphics;
+    const uint32_t *a=rt->guest.r;
+    if (!rt->hd_enabled || rt->hd_scene_vfs_offset!=1280924u || !g->hd_scene_batch ||
+        a[0]!=GL_TRIANGLES || stride!=1 || (a[1]!=6 && a[1]!=54 && a[1]!=18)) return false;
+    const uint16_t *b=guest_readable_memory(rt,g->hd_scene_batch,14);
+    if (!b || b[0]!=6 || b[4]!=1 || b[5]!=a[1]) return false;
+    if (!((b[1]==189 && b[6]==187) || (b[1]==230 && b[6]==237) ||
+          (b[1]==4743 && b[6]==4911) || (b[1]==4768 && b[6]==4937))) return false;
+    if ((b[1]==230 ? 54u : b[1]==4768 ? 18u : 6u)!=a[1]) return false;
+    static const uint8_t paired[]={0,1,2,0,2,3};
+    if (memcmp(indices,paired,sizeof paired)) return false;
+    if (b[1]==230 && limb_digest(indices,54)!=0x3f845ad3u) return false;
+    if (b[1]==4768 && limb_digest(indices,18)!=0x7a11c557u) return false;
+    HdSceneRegistry *r=hd_scene_registry(rt);
+    static const unsigned char allowed[][32]={{216,17,147,177,44,75,237,15,110,33,240,167,61,153,47,180,228,206,54,6,58,230,42,241,136,211,82,227,218,115,163,207}};
+    if (!r || !r->external || r->resources!=11) return false;
+    bool known=false;
+    for(unsigned k=0;k<sizeof allowed/sizeof allowed[0];++k)
+        if(!memcmp(allowed[k],r->resource[10].identity,32)) known=true;
+    if(!known)return false;
+    if(r->wood_frame!=r->frame){
+        const HdSceneInstance limb={.resource=10,.flags=0x10000u,.scale={1,1,1}};
+        if(!hd_scene_draw(rt,&limb))return false;
+        r->wood_frame=r->frame;
+    }
+    if(b[1]==230){
+        COMPARE_DRAW(GL_TRIANGLES,0,30,GL_UNSIGNED_BYTE,indices+24,0);
+        glDrawElements(GL_TRIANGLES,30,GL_UNSIGNED_BYTE,indices+24);
+    }
+    return true;
 }

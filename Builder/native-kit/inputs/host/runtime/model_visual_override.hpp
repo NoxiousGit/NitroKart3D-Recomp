@@ -38,6 +38,11 @@ struct VisualMesh {
 
 class ModelVisualOverride {
 public:
+    void fitPilot(float factor, const Vec3& pivot) {
+        for (auto& v : bindVertices_)
+            for (unsigned i=0; i<3; ++i)
+                v.position[i] = pivot[i]+factor*(v.position[i]-pivot[i]);
+    }
     // Decode a local, preprocessed visual asset. A failed load preserves the prior
     // asset, and callers explicitly choose whether to attempt a visual override.
     bool load(const std::filesystem::path& path, const SourceVisual& source);

@@ -1,3 +1,23 @@
+# Nitro Kart 3D Recomp 2.2 · Builder 1.1.7
+
+## Nouveautés de la version 2.2
+
+### Jeu et Android
+
+- En écran large, les nuages et les montagnes défilent à nouveau dans les virages. Les panoramas conservent leurs proportions et les effets lumineux d’origine.
+- Le launcher LL06 occupe toute la dalle et conserve le circuit pendant les captures d’écran et les pertes temporaires de focus. Ses cadences adaptatives sont conservées.
+- Après un passage en arrière-plan, la musique et les bruitages reprennent sans relancer la piste lorsque le flux le permet. Les notifications qui autorisent une baisse temporaire du volume ne déclenchent plus une pause complète. Les interruptions exclusives restent prioritaires.
+
+### Mode HD
+
+- Sur Féerie 1, avec un tampon de profondeur de 24 bits, la distance d’affichage HD passe de 700 à 1 050. Le château rose apparaît plus tôt après le premier virage. Les autres circuits conservent leur réglage.
+- Avec des modèles de remplacement compatibles fournis séparément, les adversaires visibles restent détaillés en Histoire et en Coupe. La composition des couleurs des matériaux évite les bandes sombres pendant le turbo.
+- Le pack public Standard 2.0 reste compatible. Ni ce pack ni le Builder ne fournissent les modèles privés de pilotes, de karts ou de décors.
+
+### Installation et mise à jour
+
+Utilisez le Builder Windows x64 1.1.7 avec votre IPA 1.7.7 compatible. Conservez le cache, le dossier de signature et son mot de passe. Installez l’APK portant le même identifiant et signé avec la même clé par-dessus votre installation pour conserver vos données. La recompilation ARM64 statique, les règles de course et la physique restent inchangées.
+
 # Nitro Kart 3D Recomp 2.1 · Builder 1.1.6
 
 ## Nouveautés de la version 2.1

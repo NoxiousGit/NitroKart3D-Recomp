@@ -2,19 +2,19 @@
 
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Noxious-434B56?logo=kofi&logoColor=FF5E5B)](https://ko-fi.com/noxiousdev)
 
-[Français](README.fr.md) · [Builder 1.1.6](https://github.com/NoxiousGit/NitroKart3D-Recomp/releases/tag/builder-1.1.6) · [Installation](INSTALL.md) · [Crédits / Credits](CREDITS.md) · [Licence / License](LICENSE)
+[Français](README.fr.md) · [Builder 1.1.7](https://github.com/NoxiousGit/NitroKart3D-Recomp/releases/tag/builder-1.1.7) · [Installation](INSTALL.md) · [Crédits / Credits](CREDITS.md) · [Licence / License](LICENSE)
 
 *Leave a Star if you like this project* 🤩
 
 Native Android ARM64 static recompilation of Nitro Kart 3D. The portable Windows x64 Builder generates and signs the APK locally from your compatible IPA.
 
-Living Launcher LL06 with four interactive karts, widescreen support and optional high refresh presentation. Game version 2.1.
+Living Launcher LL06 with four interactive karts, widescreen support and optional high refresh presentation. Game version 2.2.
 
-[What’s new in 2.1](CHANGELOG.md)
+[What’s new in 2.2](CHANGELOG.md)
 
 ## Installation
 
-1. Download the [Windows x64 Builder and sources](https://github.com/NoxiousGit/NitroKart3D-Recomp/releases/tag/builder-1.1.6), then verify [SHA256SUMS.txt](SHA256SUMS.txt).
+1. Download the [Windows x64 Builder and sources](https://github.com/NoxiousGit/NitroKart3D-Recomp/releases/tag/builder-1.1.7), then verify [SHA256SUMS.txt](SHA256SUMS.txt).
 2. Fully extract the archive and run `NitroKart3D-Recomp-Builder.exe`.
 3. Select the 1.7.7 IPA and an output directory. The Builder prepares missing dependencies.
 4. Install the generated APK on Android 9+ ARM64, then import the same IPA in the launcher.
@@ -23,7 +23,7 @@ Keep the cache, signing directory and password for updates. Android requires the
 
 ## HD
 
-[HD Standard 2.0](https://github.com/NoxiousGit/NitroKart3D-Recomp/releases/download/2.0/NitroKart3D-HD-Standard-2.0.zip) remains compatible. If you already use it, keep it installed. It includes no new model or textures for Aku Aku.
+[HD Standard 2.0](https://github.com/NoxiousGit/NitroKart3D-Recomp/releases/download/2.0/NitroKart3D-HD-Standard-2.0.zip) remains compatible. If you already use it, keep it installed. It provides textures and does not include the private replacement models.
 
 ## Compatibility
 

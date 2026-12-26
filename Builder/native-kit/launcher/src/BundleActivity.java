@@ -149,9 +149,16 @@ public final class BundleActivity extends Activity {
     @Override protected void onCreate(Bundle savedState) {
         super.onCreate(savedState);
         launcher = new WeakReference<>(this);
-        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
-                WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        getWindow().setNavigationBarColor(BACKGROUND);
+        android.view.Window window=getWindow();
+        WindowManager.LayoutParams attr=window.getAttributes();
+        attr.layoutInDisplayCutoutMode=android.os.Build.VERSION.SDK_INT>=30
+                ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        window.setAttributes(attr);
+        if(android.os.Build.VERSION.SDK_INT>=30)window.setDecorFitsSystemWindows(false);
+        if(android.os.Build.VERSION.SDK_INT>=29)window.setNavigationBarContrastEnforced(false);
+        window.setNavigationBarColor(Color.TRANSPARENT);
+        window.setStatusBarColor(Color.TRANSPARENT);
         LinearLayout layout = column();
         layout.setBackgroundColor(Color.TRANSPARENT);
         LinearLayout main = new LinearLayout(this);
@@ -240,13 +247,23 @@ public final class BundleActivity extends Activity {
         }
         texture.addView(layout, new FrameLayout.LayoutParams(-1, -1));
         texture.setOnApplyWindowInsetsListener((v,ins)->{
+            // The flag fills the window. Keep stable margins only on interactive content.
+            int left=ins.getStableInsetLeft(),right=ins.getStableInsetRight(),vertical=0;
             if(android.os.Build.VERSION.SDK_INT>=30){
-                android.graphics.Insets a=ins.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
-                layout.setPadding(a.left,a.top,a.right,a.bottom);
-            }else layout.setPadding(ins.getSystemWindowInsetLeft(),ins.getSystemWindowInsetTop(),ins.getSystemWindowInsetRight(),ins.getSystemWindowInsetBottom());
+                android.graphics.Insets nav=ins.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars());
+                left=nav.left;right=nav.right;
+            }
+            DisplayCutout hole=ins.getDisplayCutout();
+            if(hole!=null){
+                left=Math.max(left,hole.getSafeInsetLeft());
+                right=Math.max(right,hole.getSafeInsetRight());
+                vertical=Math.max(hole.getSafeInsetTop(),hole.getSafeInsetBottom());
+            }
+            layout.setPadding(left,vertical,right,vertical);
             return ins;
         });
         setContentView(texture);
+        immersiveLauncher();
         if (savedState == null && ValueAnimator.areAnimatorsEnabled()) {
             layout.setAlpha(0);
             layout.animate().alpha(1f).setDuration(180).start();
@@ -469,8 +486,13 @@ public final class BundleActivity extends Activity {
             }
         }
 
+        private double heldPhase=1.1;
+        private boolean startedWave;
+        private long lastWave;
+        void settle(){lastWave=0;}
         @Override public void onWindowFocusChanged(boolean focused) {
             super.onWindowFocusChanged(focused);
+            if(!focused)settle();
             if (focused) invalidate();
         }
 
@@ -480,9 +502,14 @@ public final class BundleActivity extends Activity {
             if (width == 0 || height == 0) return;
             boolean moving = canvas.isHardwareAccelerated() && ValueAnimator.areAnimatorsEnabled()
                     && hasWindowFocus() && getWindowVisibility() == View.VISIBLE && isShown();
-            double phase = moving
-                    ? Math.PI * 2 * (SystemClock.uptimeMillis() % WAVE_MS) / WAVE_MS
-                    : 1.1;
+            moving &= launcherActive && gameActivities==0;
+            if(moving){
+                long now=SystemClock.uptimeMillis();
+                if(lastWave!=0)heldPhase=(heldPhase+Math.PI*2*(now-lastWave)/WAVE_MS)%(Math.PI*2);
+                else if(!startedWave)heldPhase=Math.PI*2*(now%WAVE_MS)/WAVE_MS;
+                startedWave=true;lastWave=now;
+            }else lastWave=0;
+            double phase=heldPhase;
 
             float left = (width - meshWidth) * .5f;
             float top = (height - meshHeight) * .5f;
@@ -636,9 +663,42 @@ public final class BundleActivity extends Activity {
         return view;
     }
 
+    private boolean launcherActive;
+    private void immersiveLauncher(){
+        android.view.Window window=getWindow();
+        if(android.os.Build.VERSION.SDK_INT>=30){
+            android.view.WindowInsetsController bars=window.getInsetsController();
+            if(bars!=null){
+                bars.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                bars.hide(WindowInsets.Type.systemBars());
+            }
+        }else{
+            window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    |View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    |View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    |View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        }
+    }
+    @Override public void onWindowFocusChanged(boolean focus){
+        super.onWindowFocusChanged(focus);
+        if(focus && launcherActive)immersiveLauncher();
+    }
+    private void launcherActive(boolean active){
+        launcherActive=active;
+        if(living!=null){
+            if(!active)((RacingFlag)living.backdrop).settle();
+            living.foreground(active);
+        }
+    }
+    @Override protected void onPause(){
+        launcherActive(false);
+        super.onPause();
+    }
     @Override protected void onResume() {
         super.onResume();
         releaseLaunchCover();
+        immersiveLauncher();
+        launcherActive(true);
         SharedPreferences preferences = launcherPreferences(this);
         frameRateSwitch.setChecked(preferences.getBoolean(FRAME_RATE, false));
         if (widescreenSwitch.isEnabled())
@@ -932,7 +992,13 @@ public final class BundleActivity extends Activity {
                         Intent intent = new Intent(this, movie ? MovieActivity.class : NativeActivity.class);
                         intent.putExtra(FRAME_RATE, preferences.getBoolean(FRAME_RATE, false));
                         intent.putExtra(WIDE, preferences.getBoolean(WIDE, false));
-                        holdLauncher(); if(living!=null)living.stop(); startActivity(intent);
+                        launcherActive(false);
+                        holdLauncher();
+                        try { startActivity(intent); }
+                        catch(ActivityNotFoundException | SecurityException unavailable){
+                            releaseLaunchCover();launcherActive(true);
+                            Log.w("IFuseBundle","Cannot open game activity",unavailable);
+                        }
                     }
                 });
             } catch (IOException | SecurityException failure) {
@@ -1306,14 +1372,47 @@ public final class BundleActivity extends Activity {
             return true;
         }
 
+        // VideoView owns focus during the introduction. Fuse asks for game audio
+        // only when the original AudioQueue starts. All callbacks run on the main looper.
+        private android.media.AudioFocusRequest gameRequest;
+        private boolean resumed, gameSound, granted;
+        private int focusSerial;
+        private void acquireSound(){
+            if(!resumed || gameRequest!=null || !gameSound)return;
+            final int serial=++focusSerial;
+            android.media.AudioManager manager=getSystemService(android.media.AudioManager.class);
+            gameRequest=new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(new android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_GAME)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                    .setAcceptsDelayedFocusGain(true).setWillPauseWhenDucked(false)
+                    .setOnAudioFocusChangeListener(change->{
+                        // Leave system ducking to Android. A duck request cannot undo an exclusive loss.
+                        if(serial==focusSerial && resumed && change!=android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+                            granted=change==android.media.AudioManager.AUDIOFOCUS_GAIN;
+                    },new android.os.Handler(getMainLooper())).build();
+            granted=manager.requestAudioFocus(gameRequest)==android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        }
+        public boolean gameAudioAllowed(){
+            if(!gameSound){gameSound=true;acquireSound();}
+            return resumed && granted;
+        }
         @Override protected void onPause() {
+            resumed=granted=false;
+            ++focusSerial;
             if (movieView != null) movieView.pause();
             super.onPause();
+            if(gameRequest!=null){
+                getSystemService(android.media.AudioManager.class).abandonAudioFocusRequest(gameRequest);
+                gameRequest=null;
+            }
         }
 
         @Override protected void onResume() {
             super.onResume();
+            resumed=true;
             if (movieView != null) movieView.start();
+            else acquireSound();
         }
 
         @Override protected void onDestroy() {

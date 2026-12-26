@@ -2697,6 +2697,9 @@ static bool upload_original_texture(Runtime *rt, bool compressed) {
 #ifdef IFUSE_HD_MODERN
     if (rt->hd_enabled && !error && r[1] == 0 && rt->graphics.active_texture <= GL_TEXTURE0) {
         Graphics *g = &rt->graphics;
+        // Track the base format of the original level, before HD atlas substitution.
+        const bool rgb = compressed ? (r[2] == 0x8b92 || r[2] == 0x8b97) : r[2] == GL_RGB;
+        g->hd_rgb_source[rt->hd_texture0 % 512] = rgb ? rt->hd_texture0 : 0;
         if (pixels && r[3] == 64 && args[0] == 32 && rt->hd_last_vfs_seek == HD_EFFECT_SOURCE_SEEK)
             g->hd_effect_source = rt->hd_texture0;
         else if (rt->hd_texture0 == g->hd_effect_source) g->hd_effect_source = 0;
@@ -2968,7 +2971,7 @@ static bool dispatch_eagl_import(Runtime *rt, uint32_t pc) {
             {
                 COMPARE_DRAW(r[0], (GLint)r[1], (GLsizei)r[2], 0, NULL, 0);
 #ifdef IFUSE_HD_MODERN
-                if (!hd_draw_private_shield(rt) && !hd_draw_wumpa(rt) &&
+                if (!hd_draw_polar_shadow(rt, r) && !hd_draw_private_shield(rt) && !hd_draw_wumpa(rt) &&
                     !hd_draw_exhaust(rt, r[0], (GLint)r[1], (GLsizei)r[2]))
 #endif
                 glDrawArrays(r[0], (GLint)r[1], (GLsizei)r[2]);
@@ -3035,7 +3038,7 @@ static bool dispatch_eagl_import(Runtime *rt, uint32_t pc) {
 #endif
 #ifdef IFUSE_HD_MODERN
             if (!hd_story_guide(rt, indices, stride, r[1] ? maximum + 1 : 0) &&
-                !hd_draw_crate(rt, indices, maximum + 1) && !hd_scene_at_draw(rt) &&
+                !hd_draw_crate(rt, indices, maximum + 1) && !hd_fairy_limb(rt, indices, stride) && !hd_scene_at_draw(rt) &&
                 !hd_draw_replacement(rt, indices, stride, r[1] ? maximum + 1 : 0))
 #endif
 #if GUEST_WORLD_SKY_ANGLES
@@ -3054,6 +3057,7 @@ static bool dispatch_eagl_import(Runtime *rt, uint32_t pc) {
 #endif
                 }
 #ifdef IFUSE_HD_MODERN
+            if (rt->hd_scene_vfs_offset==1280924u) g->hd_scene_batch=0;
             if (hd_original_colors) glColorPointer(4, GL_UNSIGNED_BYTE, (GLsizei)g->colors.stride, hd_original_colors);
             hd_hud_projection_end(g, hd_projection, hd_saved_projection, r[1] > 0);
             if (anchor) set_wide_hud_shift(g, 0);
@@ -3378,6 +3382,7 @@ static bool dispatch_eagl_import(Runtime *rt, uint32_t pc) {
                     for (uint32_t i = 0; i < r[0]; ++i) {
                         if (names[i] == rt->hd_texture0) rt->hd_texture0 = 0;
 #ifdef IFUSE_HD_MODERN
+                        if (g->hd_rgb_source[names[i] % 512] == names[i]) g->hd_rgb_source[names[i] % 512] = 0;
                         if (g->hd_fairy_rail_texture == names[i]) g->hd_fairy_rail_texture = 0;
                         if (g->hd_shield_texture == names[i]) g->hd_shield_texture = 0;
                         for (unsigned j = 0; j < 2; ++j) {

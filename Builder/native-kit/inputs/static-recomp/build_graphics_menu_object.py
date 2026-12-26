@@ -176,6 +176,11 @@ graphics_original_selection:""",
   %hd_cart_data_{pc} = load i32, ptr %s2, align 1
   call void @hd_vehicle_owner(i32 %hd_cart_{pc}, i32 %hd_cart_data_{pc})'''.encode()
                 additions[f'pc{after}: ; ldr'.encode()] = b'\n  call void @hd_vehicle_owner(i32 0, i32 0)'
+            # Only CartData::Render's detail argument, after the guest visibility checks.
+            additions[b'pc6f80: ; bl'] += b'''
+  %cart_level = load i32, ptr %s19, align 1
+  %draw_level = call i32 @hd_visible_vehicle_level(i32 %cart_level)
+  store i32 %draw_level, ptr %s19, align 1'''
             for wheel, (pc, after) in enumerate((('d8a0', 'd8a4'), ('d958', 'd95c'),
                                                 ('d9d4', 'd9d8'), ('da6c', 'da70')), 1):
                 additions[f'pc{pc}: ; bl'.encode()] = f'\n  call void @hd_vehicle_wheel(i32 {wheel})'.encode()
@@ -211,7 +216,7 @@ declare void @hd_model_pose(i32, i32)
         if updated_aot:
             declarations += b'declare void @hd_scene_model_scope(i32, i32)\n'
             declarations += b'declare void @hd_scene_object(i32, i32, i32, i32)\ndeclare void @hd_scene_object_end()\ndeclare void @hd_scene_object_release(i32)\n'
-            declarations += b'declare void @hd_vehicle_owner(i32, i32)\ndeclare void @hd_vehicle_wheel(i32)\n'
+            declarations += b'declare i32 @hd_visible_vehicle_level(i32)\ndeclare void @hd_vehicle_owner(i32, i32)\ndeclare void @hd_vehicle_wheel(i32)\n'
     if replay_probe:
         declarations += b"declare void @guest_replay_rng(i32)\n"
     if hd_exhaust:

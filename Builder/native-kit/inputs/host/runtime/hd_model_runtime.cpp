@@ -1,4 +1,5 @@
 #include "hd_model_runtime.h"
+#include "hd_vehicle_lod.h"
 #include "ifuse_race_profile.h"
 #include "hd_skin_retarget.hpp"
 #include "model_visual_override.hpp"
@@ -76,7 +77,8 @@ struct Entry {
     const VisualMesh *last_visual = nullptr;
     uint64_t vertex_revision = 0;
     bool last_used_normals = true;
-    bool last_podium_pose = false;
+    unsigned last_podium_pose = 0, pilot = 0;
+    float pilotFactor = 1.f;
     std::unique_ptr<std::array<HdExhaustOutlet, 2>> exhaust;
     std::array<uint8_t, 32> chassis{};
     std::array<uint8_t, 32> suppressed_by{};
@@ -87,6 +89,7 @@ struct Entry {
     unsigned wheel_side = 0;
     bool has_scoped_wheels = false;
     bool needs_distant_wheels = false;
+    unsigned axle_layout = HD_AXLE_ORIGINAL;
     bool alpha_cutout = false;
     bool suppressed = false;
 };
@@ -192,6 +195,31 @@ bool openEntry(const std::filesystem::path& path, Entry& entry) {
             }
         }
     }
+    static const uint8_t polar_fit[][32] = {
+        {0x3b,0xe1,0xff,0x43,0x64,0x58,0xfc,0x10,0xa2,0x0d,0x24,0xba,0x98,0x12,0xdc,0xb8,0x5a,0x85,0x64,0xd5,0x63,0x52,0x0d,0xb6,0xe4,0x3a,0x70,0xfc,0x5c,0x28,0x51,0x09},
+        {0x2e,0xec,0xd4,0x23,0xce,0x1b,0x44,0xa6,0xbf,0x02,0x3e,0x26,0xda,0xe3,0x7b,0xc5,0x7d,0xc1,0x03,0x0b,0xf0,0x02,0xd9,0xbc,0x50,0x06,0x02,0xc1,0x57,0x0d,0xe1,0xea},
+        {0x5c,0x96,0xdc,0x54,0x58,0xd1,0x6a,0xd7,0x02,0x70,0x93,0x5c,0xc8,0x6c,0x5c,0x26,0xa6,0x5f,0x0a,0x2c,0x30,0xe5,0x59,0x7a,0xed,0xa9,0xa9,0xc7,0xfb,0x18,0x9c,0x9e}
+    };
+    bool polar_scope = false;
+    for (const auto& identity : polar_fit) {
+        const auto& scope = entry.wheel_side ? entry.chassis : entry.source.identity;
+        if (std::memcmp(identity, scope.data(), sizeof identity)) continue;
+        polar_scope = true;
+        if (entry.wheel_side) {
+            for (unsigned axis = 0; axis < 3; ++axis) {
+                bounds.minimum[axis] *= 1.51f;
+                bounds.maximum[axis] *= 1.51f;
+            }
+            bounds.minimum[0] -= .131f;
+            bounds.maximum[0] += .001f;
+        } else {
+            bounds.minimum[0] *= 1.101f;
+            bounds.maximum[0] *= 1.101f;
+        }
+        break;
+    }
+    if (entry.wheel_side && (polar_scope || hd_vehicle_front_axle_inset(entry.chassis.data(), 1)))
+        bounds.maximum[0] += .14f; // Bounded inward interface for the short concentric wheel stub.
     auto fitting = path;
     fitting.replace_extension(".nrb");
     bool allowOutsideBounds = false;
@@ -199,7 +227,14 @@ bool openEntry(const std::filesystem::path& path, Entry& entry) {
         std::ifstream metadata(fitting, std::ios::binary);
         char marker[4];
         if (!metadata.read(marker, sizeof marker) || entry.wheel_side) return false;
-        if (!std::memcmp(marker, "NRB2", 4)) {
+        if (!std::memcmp(marker, "NRB3", 4)) entry.axle_layout = HD_AXLE_POLAR_RC10;
+        if (!std::memcmp(marker, "NRB4", 4)) entry.axle_layout = HD_AXLE_POLAR_CENTERED;
+        if (!std::memcmp(marker, "NRB5", 4)) entry.axle_layout = HD_AXLE_CORTEX_CENTERED;
+        if ((entry.axle_layout == HD_AXLE_POLAR_RC10 || entry.axle_layout == HD_AXLE_POLAR_CENTERED) &&
+            !polar_scope) return false;
+        if (entry.axle_layout == HD_AXLE_CORTEX_CENTERED &&
+            !hd_vehicle_front_axle_inset(entry.source.identity.data(), 1)) return false;
+        if (entry.axle_layout != HD_AXLE_ORIGINAL || !std::memcmp(marker, "NRB2", 4)) {
             if (!metadata.read(reinterpret_cast<char *>(entry.distant_wheel_identity.data()),
                                entry.distant_wheel_identity.size())) return false;
             entry.needs_distant_wheels = true;
@@ -474,6 +509,157 @@ Detail* selectDetail(const Entry& entry, unsigned lod) {
     return nullptr;
 }
 
+// Private fitted source identifiers, including the three historical meshes per pilot.
+// No match for karts, guide, props, HUD or rigid art.
+static void fitPilot(Entry& e, float amount = .125f) {
+    if (!e.source.bones) return;
+    static const struct { SourceId id; unsigned pilot; } known[] = {
+        {{0xbe,0xd4,0x71,0x13,0x0c,0xcc,0x89,0xa4,0x20,0xbe,0x7a,0x05,0x49,0x27,0xb2,0x65,0x04,0xf6,0x36,0x06,0x81,0x12,0xd4,0x7a,0x58,0x7d,0x5c,0xa7,0xc9,0x8b,0x37,0xc4}, 1},
+        {{0xd6,0x56,0xf1,0x47,0xe9,0x78,0x2e,0x3a,0x3c,0x7b,0xcf,0xa9,0x2f,0x69,0x99,0xfd,0xf2,0xaa,0x40,0x75,0xc1,0x74,0xf9,0xe9,0xe1,0x73,0x6a,0xa6,0xae,0x26,0x3f,0x1b}, 1},
+        {{0x2a,0x44,0xf1,0xdf,0x9a,0xb2,0x66,0x93,0x9d,0x9c,0x53,0x74,0x59,0xc3,0x3b,0xcc,0xcc,0xc9,0xe2,0x2a,0x9c,0x09,0x1b,0xe6,0xd8,0x3c,0xb3,0xfd,0xfc,0x22,0xe2,0x1a}, 1},
+        {{0x11,0x25,0x27,0xe3,0x4d,0x4e,0x7c,0x13,0x29,0x22,0xd4,0x52,0xb6,0x70,0x52,0x68,0x4c,0xf5,0x8c,0x3f,0x90,0x5b,0xa5,0xe1,0xdc,0x0b,0x9b,0x91,0xe2,0x79,0x61,0xf4}, 2},
+        {{0xbb,0x30,0x61,0x47,0x2d,0xc3,0x47,0x8c,0xcb,0x97,0xb0,0x85,0x63,0xbd,0x7b,0x01,0x34,0x8f,0x0f,0x9d,0xf3,0xbf,0xb9,0x52,0x4c,0x00,0xbc,0x9e,0xa1,0xb8,0xdb,0xd0}, 2},
+        {{0xdf,0x2b,0xfc,0x14,0x0c,0x7e,0x3c,0x57,0x67,0x7e,0xd9,0x06,0x54,0x49,0x71,0xac,0x16,0x68,0x41,0xca,0x2e,0xe0,0x14,0x91,0x87,0xf2,0x51,0x68,0xaf,0xdc,0x7d,0x51}, 2},
+        {{0x32,0xb6,0xf9,0xce,0xe3,0xcf,0xde,0x93,0x71,0xe2,0xef,0x87,0x52,0x51,0x25,0xdb,0xc9,0x11,0x83,0xdb,0x51,0xf6,0x0a,0xe4,0x44,0x0f,0xc9,0x58,0xf8,0x7c,0xaa,0x19}, 3},
+        {{0x31,0x61,0x1d,0xaf,0x3f,0xc7,0x90,0x19,0x58,0x3b,0xda,0xb4,0xda,0xc2,0x5d,0xa3,0xcd,0x6b,0x8c,0x28,0x63,0x8b,0x1b,0xda,0x58,0x3d,0xa1,0x0a,0xad,0xdd,0x59,0x43}, 3},
+        {{0x1f,0xd0,0xda,0x53,0xbd,0xda,0xe9,0x97,0x94,0x77,0x0f,0xc8,0x9a,0x89,0x81,0x47,0xd0,0x5f,0x1f,0x25,0xf6,0xfc,0x83,0xda,0xd7,0x24,0xc5,0xba,0xb7,0x20,0x03,0x84}, 3},
+        {{0x36,0x48,0x5f,0x2f,0x04,0x32,0x86,0x6d,0xdf,0xe6,0x9a,0x32,0x91,0xd6,0x1e,0x44,0x01,0x1a,0xda,0x3d,0xc3,0x06,0x9b,0xcc,0xd1,0xed,0x2d,0x09,0x75,0x7d,0xe9,0x3e}, 4},
+        {{0x95,0x0b,0x9d,0xc6,0x64,0xeb,0x73,0x4d,0x8d,0x93,0x1c,0x62,0x0b,0x19,0x46,0xf0,0x35,0x75,0x5a,0x03,0xf9,0x43,0xa7,0xc5,0xf0,0x89,0x21,0xc0,0x9e,0xff,0xc4,0x0c}, 4},
+        {{0xbb,0xda,0xbb,0x70,0x89,0x51,0xa0,0x9a,0x06,0x56,0x27,0xd8,0xbd,0xe5,0xc0,0x5d,0x63,0xf2,0xbb,0x7d,0x0d,0x91,0x0c,0x96,0xe9,0xc3,0xd7,0x17,0x34,0x70,0x4a,0x7f}, 4},
+        {{0xd7,0xe4,0xd6,0xb7,0xe2,0xe0,0x54,0x64,0x19,0x47,0x76,0x8d,0x1c,0x4d,0x52,0xef,0x75,0x7b,0x20,0xa7,0x40,0x91,0xf9,0x13,0xb7,0xc5,0x14,0x68,0xbf,0xf1,0x3f,0x72}, 5},
+        {{0xf2,0x27,0x3b,0x99,0x07,0xa3,0xa6,0x4e,0x3b,0xd4,0x46,0x52,0x1f,0x33,0xda,0x03,0x39,0xe5,0xa0,0x19,0xef,0x25,0x34,0x9c,0x6d,0x71,0x01,0xaa,0x0c,0x4a,0x67,0xba}, 5},
+        {{0xff,0x45,0x7c,0xa9,0x89,0xaa,0x56,0xce,0xf3,0x54,0x67,0x45,0x26,0xaf,0xc3,0x75,0xfe,0x1a,0xd7,0x84,0xa6,0x1f,0x2f,0x30,0x4a,0x3e,0x4f,0xce,0x55,0x96,0x72,0xf5}, 5},
+        {{0x4c,0xd6,0x31,0xb7,0xe0,0x1d,0x44,0xba,0x21,0x2c,0x13,0xe9,0x25,0x4b,0xad,0x84,0xa8,0x0d,0x2d,0x20,0x73,0xa3,0x28,0x5c,0xcd,0xf2,0xf6,0x2b,0x90,0x7c,0x43,0x81}, 6},
+        {{0x70,0x92,0x74,0x4f,0xca,0x10,0x00,0xf7,0x99,0x7d,0x3c,0x89,0x68,0x14,0x3d,0x3c,0xcd,0x6d,0xef,0x6b,0xcc,0x0b,0x47,0x49,0xc5,0x84,0x89,0x91,0x28,0xc6,0x9a,0xe7}, 6},
+        {{0xe2,0xe6,0x38,0x67,0x41,0xfb,0x58,0x28,0x3d,0x47,0xbc,0x39,0x05,0x88,0x07,0xe0,0x03,0xe4,0x90,0x0a,0x0d,0xe7,0xb5,0xee,0xa2,0x1c,0x8d,0x57,0x5f,0x81,0x08,0x84}, 6},
+        {{0x2e,0xb7,0x21,0x33,0xf6,0x12,0x8d,0xb4,0x42,0x6c,0x63,0x3d,0xb9,0x3d,0xc9,0x69,0xe8,0xc1,0x80,0x25,0x8e,0x0b,0x19,0x70,0x90,0xf0,0x81,0xd2,0x66,0xe8,0x8d,0x14}, 7},
+        {{0x06,0xa1,0x0f,0x5b,0x2b,0x72,0xa2,0x18,0x70,0xa0,0xd7,0x64,0x67,0x4d,0x2c,0xd7,0x8c,0x5c,0xa3,0xad,0x98,0xca,0x75,0xf1,0xc7,0xec,0xcc,0xbd,0x62,0x0d,0x6a,0x37}, 7},
+        {{0xcd,0xaa,0xe7,0xec,0x10,0xfc,0xd6,0xf6,0xa1,0x53,0x26,0x17,0xfc,0x94,0x41,0x46,0x70,0x43,0x04,0x6a,0x40,0x82,0x3a,0xe6,0xea,0x49,0xe8,0x2d,0x1e,0xcd,0x41,0x45}, 7},
+        {{0xab,0x42,0xc8,0x11,0x35,0x78,0x56,0x88,0xb8,0xff,0x2f,0xe1,0x49,0x02,0x83,0x75,0x82,0x86,0x60,0x14,0x62,0xcf,0xe6,0x3a,0x3f,0x83,0xba,0x6b,0x3e,0x93,0x85,0x7a}, 8},
+        {{0x5c,0xd0,0x52,0x49,0x6b,0x7d,0x76,0xb7,0x1a,0xc6,0x61,0x98,0x6d,0xc2,0x27,0x99,0x0b,0x1f,0x17,0x57,0xcc,0xa4,0x3b,0xf1,0x81,0x84,0x4d,0x19,0x8f,0x44,0x66,0x04}, 8},
+        {{0x92,0xf2,0x3b,0xb8,0x3f,0x9a,0xcf,0x42,0x13,0xf3,0x76,0x02,0xe2,0x47,0x46,0x1f,0x97,0x52,0x87,0x02,0xf8,0x8a,0x92,0x79,0x8d,0x39,0xe7,0x7b,0x1f,0x2f,0x1d,0x75}, 8},
+    };
+    for (const auto& k : known) if (e.source.identity == k.id) e.pilot = k.pilot;
+    if (!e.pilot) return;
+    const float factor = e.pilot == 2 ? 1.f-amount : 1.f+amount;
+    e.pilotFactor=factor;
+    const Vec3 base = e.rig ? e.rig->modern[0] : e.driven ? e.driven->joints[0].modern : Vec3{0,0,22170.f/65536};
+    // Bind positions and modern joint offsets are in the same local frame.
+    // Never scale the guest skeleton, the seat, or wheel contact goals.
+    e.model.fitPilot(factor,base);
+    for (auto& l:e.detail) if (l) l->model.fitPilot(factor,base);
+    auto fit = [&](Vec3& p) {p=retarget::add(base,retarget::scale(retarget::sub(p,base),factor));};
+    if(e.rig) for(auto& p:e.rig->modern) fit(p);
+    if(e.driven) for(auto& j:e.driven->joints) fit(j.modern);
+}
+
+static void directFit(const Entry& e, std::vector<SkinMatrix>& r) {
+    // Scale a direct-bound mesh around its animated root without moving
+    // the root. The modern rig route instead refits its rest hierarchy.
+    using namespace retarget;
+    const Vec3 bind{0,0,22170.f/65536};
+    const auto pelvis=point(r[0],bind);
+    for (auto& m:r) anchor(m,bind,add(pelvis,scale(sub(point(m,bind),pelvis),e.pilotFactor)));
+}
+
+struct VictoryArc {
+    float low, high, openLow, openHigh, reach, front, hand, raise, bias, twist;
+};
+// Upper-arm elevation and outward angles in radians. Depth values
+// are direction slopes. No world positions or simulation state here.
+static VictoryArc victoryArc(unsigned pilot) {
+    if (pilot==2) return {-0.08f, 0.25f, 1.04f, 0.84f, 0.11f, 0.28f, -0.12f, 0.095f, 0.05f, 0.4f}; // cortex
+    if (pilot==3) return {0.21f, 0.655f, 0.73f, 0.56f, 0.02f, 0.025f, -0.22f, 0.09f, 0.053f, 0.42f}; // coco
+    return {0.14f, 0.785f, 0.32f, 0.185f, 0.09f, 0.09f, 0.0f, 0.0f, 0.057f, 0.32f}; // yaya
+}
+
+static void celebrate(const Entry& e, const std::vector<SkinMatrix>& guest,
+                      std::vector<SkinMatrix>& result) {
+    using namespace retarget;
+    // Sample the original upper-body motion, including interpolated guest frames.
+    // No dependence on wall time, frame rate or a previous driver.
+    const SkinMatrix I{1,0,0,0,0,1,0,0,0,0,1,0};
+    const auto root=podiumRotation(guest[0],I);
+    const auto head=podiumRotation(guest[e.pilot==7 ? 4 : 2],root);
+    const float nod=std::clamp(std::abs(head[9]-root[9])*1.55f,0.f,1.f);
+    for(unsigned side=0;side<2;++side) {
+        unsigned u,b,w;
+        Vec3 upper,elbow,wrist;
+        if(e.rig) {
+            u=8+side*5;b=u+1;w=u+2;
+            upper=e.rig->modern[u];elbow=e.rig->modern[b];wrist=e.rig->modern[w];
+        } else if(e.driven) {
+            const auto& grip=e.driven->grips[side];
+            u=grip.upper;b=grip.elbow;w=grip.wrist;
+            upper=e.driven->joints[u].modern; elbow=e.driven->joints[b].modern; wrist=e.driven->joints[w].modern;
+        } else if(e.pilot==5 && guest.size()==18) {
+            // Yaya is bound directly to the guest, including the fingertip joint.
+            u=9+side*5;b=u+1;w=u+2;
+            const float sideX=side?-1.f:1.f;
+            const Vec3 base{0,0,22170.f/65536};
+            const auto fit=[&](Vec3 x){return add(base,scale(sub(x,base),e.pilotFactor));};
+            upper=fit({sideX*.47f,.49f,.427f});
+            elbow=fit({sideX*.856f,.37f,.402f});
+            wrist=fit({sideX*1.136f,.28f,.398f});
+            result[side?13:8]=result[1];
+            result[u]=result[1];
+        } else return;
+        const Vec3 first=sub(elbow,upper),second=sub(wrist,elbow);
+        const float sign=upper[0]<0?-1.f:1.f;
+        if (((e.pilot==2 || e.pilot==3) && e.rig) || (e.pilot==5 && !e.rig && !e.driven && guest.size()==18)) {
+            const auto& motion = victoryArc(e.pilot);
+            // Phase derives exclusively from the interpolated upper-body pose.
+            // Round the extrema; keep the same period and a stable sample at loop closure.
+            const float pulse=nod*nod*(3.f-2.f*nod);
+            const float t=pulse+sign*motion.twist*pulse*(1.f-pulse);
+            const float lift=motion.low+t*(motion.high-motion.low)+sign*motion.bias;
+            const float open=motion.openLow+t*(motion.openHigh-motion.openLow)-sign*motion.bias*.45f;
+            const auto direction=[&](float angle,float forward) {
+                return rotate(root,unit({sign*std::sin(angle),std::cos(angle),-forward}));
+            };
+            const auto arm=rotate(root,unit({sign*std::cos(lift),std::sin(lift),-motion.reach}));
+            const auto fore=direction(open,motion.front);
+            auto a=point(result[u],upper);
+            if(e.rig) {
+                // Rotate the collar around its body attachment, without stretching it.
+                const Vec3 collar=e.rig->modern[u-1];
+                const auto base=point(result[u-1],collar);
+                const Vec3 bind=sub(upper,collar);
+                const auto delta=rotate(root,Vec3{0.f,motion.raise*(.38f+.62f*t),0.f});
+                result[u-1]=align(result[u-1],bind,add(sub(a,base),delta));
+                anchor(result[u-1],collar,base);
+                a=point(result[u-1],upper);
+            }
+            const auto joint=add(a,scale(arm,length(first)));
+            const auto palm=add(joint,scale(fore,length(second)));
+            result[u]=align(root,first,arm);
+            result[b]=align(result[u],second,fore);
+            result[w]=align(result[b],second,direction(open+motion.hand,motion.front*.72f));
+            anchor(result[u],upper,a);
+            anchor(result[b],elbow,joint);
+            anchor(result[w],wrist,palm);
+            result[w+1]=result[w];
+            continue;
+        }
+        const bool wide=e.pilot==2 || e.pilot==3 || e.pilot==4 || e.pilot==5;
+        const float lift=-.095f+(wide?.34f:.45f)*nod+sign*.044f;
+        const bool tall=e.pilot==2;
+        const Vec3 arm=rotate(root,unit({sign*std::cos(lift),std::sin(lift),tall?-.30f:-.09f}));
+        const Vec3 fore=rotate(root,unit({sign*(tall?.21f:(wide?.14f-.21f*nod:.04f-.29f*nod)),1.f,tall?-.75f:-.26f}));
+        const auto a=point(result[u],upper);
+        const auto joint=add(a,scale(arm,length(first)));
+        const auto hand=add(joint,scale(fore,length(second)));
+        result[u]=align(root,first,arm);
+        result[b]=align(result[u],second,fore);
+        anchor(result[u],upper,a);
+        anchor(result[b],elbow,joint);
+        for (unsigned i=b+1;i<w;++i) result[i]=result[b];
+        result[w]=align(result[b],second,rotate(root,unit({sign*(tall?.53f:.04f),1.f,-.15f})));
+        anchor(result[w],wrist,hand);
+        if(e.rig || e.pilot==5) result[w+1]=result[w];
+    }
+}
+
 void shareBuffers(HdReplacementDraw& draw, bool skin, std::vector<HdReplacementDraw>& streams) {
     draw.index_key = draw.indices;
     draw.vertex_key = skin ? nullptr : draw.vertices;
@@ -504,6 +690,9 @@ struct HdModels {
     unsigned last_failure = 0;
     bool last_podium_pose_repaired = false;
     const uint8_t *last_chassis = nullptr;
+    const uint8_t *last_rigid = nullptr;
+    unsigned last_axle_layout = HD_AXLE_ORIGINAL;
+    bool polar_crash_shadow = false;
     std::vector<SkinMatrix> retargeted;
     std::vector<SkinMatrix> repaired_pose;
     std::vector<HdReplacementDraw> preload;
@@ -550,6 +739,7 @@ extern "C" HdModels *hd_models_open(const char *directory) {
                 (entry.suppressed || (openModelMetadata(item->path(), entry) &&
                                       openAtlas(item->path(), entry.atlas, entry.alpha_cutout, atlases)))) {
                 if (!entry.suppressed) openDetails(item->path(), entry, atlases);
+                fitPilot(entry);
                 models->entries.push_back(std::move(entry));
             }
         }
@@ -572,6 +762,8 @@ extern "C" HdModels *hd_models_open(const char *directory) {
                     wheels[wheel.wheel_side-1] = &wheel;
             }
             if (!wheels[0] || !wheels[1]) continue;
+            if (entry.axle_layout == HD_AXLE_POLAR_CENTERED)
+                models->polar_crash_shadow = true;
             entry.distant_wheels = std::make_unique<std::array<HdReplacementDraw, 2>>();
             for (size_t side = 0; side < wheels.size(); ++side) {
                 const Entry& wheel = *wheels[side];
@@ -595,10 +787,10 @@ extern "C" HdModels *hd_models_open(const char *directory) {
                 std::none_of(models->pilot_preload.begin(), models->pilot_preload.end(),
                              [&](const HdReplacementDraw& draw) { return draw.rgba == entry.rigid.rgba; }))
                 models->pilot_preload.push_back(entry.rigid);
-            for (const auto& detail : entry.detail) if (detail) {
-                HdReplacementDraw draw = detail->rigid;
-                // Skin vertices change with the Fuse pose. The index stream is immutable.
-                draw.vertex_count = entry.source.bones ? 0 : draw.vertex_count;
+            if (entry.atlas && (entry.has_scoped_wheels || entry.wheel_side || entry.source.bones || entry.exhaust)) {
+                HdReplacementDraw draw = entry.rigid;
+                setDrawAtlas(draw, entry.atlas.get());
+                if (entry.source.bones) draw.vertex_count = 0;
                 models->preload.push_back(draw);
             }
         }
@@ -732,6 +924,18 @@ extern "C" int hd_models_draw(HdModels *models, uint32_t mesh, const HdSourceDra
     return hd_models_draw_for_vehicle(models, mesh, source, posed, nullptr, 0, output);
 }
 
+extern "C" int hd_models_polar_crash_shadow(const HdModels *models) {
+    return models && models->polar_crash_shadow;
+}
+
+extern "C" unsigned hd_models_last_axle_layout(const HdModels *models) {
+    return models ? models->last_axle_layout : (unsigned)HD_AXLE_ORIGINAL;
+}
+
+extern "C" const uint8_t *hd_models_last_rigid(const HdModels *models) {
+    return models ? models->last_rigid : nullptr;
+}
+
 extern "C" const uint8_t *hd_models_last_chassis(const HdModels *models) {
     return models ? models->last_chassis : nullptr;
 }
@@ -744,11 +948,13 @@ extern "C" int hd_models_draw_for_vehicle(HdModels *models, uint32_t mesh, const
 
 static int draw_at_lod(HdModels *models, uint32_t mesh, const HdSourceDraw *source,
                        const int32_t *posed, const uint8_t *chassis, unsigned wheel,
-                       unsigned lod, int use_normals, bool podium, HdReplacementDraw *output) {
+                       unsigned lod, int use_normals, unsigned podium, HdReplacementDraw *output) {
     if (!models || !posed || !source || !output) return 0;
     models->last_failure = 1;
     models->last_podium_pose_repaired = false;
     models->last_chassis = nullptr;
+    models->last_rigid = nullptr;
+    models->last_axle_layout = HD_AXLE_ORIGINAL;
     if (source->bones) chassis = nullptr;
     const unsigned side = chassis && wheel ? 2 - (wheel & 1) : 0;
     const size_t bytes = keySize(source->bones, source->vertices, source->indices, source->index_width);
@@ -789,6 +995,10 @@ static int draw_at_lod(HdModels *models, uint32_t mesh, const HdSourceDraw *sour
     Detail *detail = selectDetail(*found, lod);
     const Atlas *atlas = detail ? detail->atlas.get() : found->atlas.get();
     if (!source->bones) {
+        if (!found->wheel_side) {
+            models->last_rigid = found->source.identity.data();
+            models->last_axle_layout = found->axle_layout;
+        }
         if (found->has_scoped_wheels) models->last_chassis = found->source.identity.data();
         if (detail) { *output = detail->rigid; return HD_MODEL_REPLACED; }
         *output = found->rigid;
@@ -808,7 +1018,7 @@ static int draw_at_lod(HdModels *models, uint32_t mesh, const HdSourceDraw *sour
     auto& last_pose = detail ? detail->last_pose : found->last_pose;
     bool& last_used_normals = detail ? detail->last_used_normals : found->last_used_normals;
     uint64_t& vertex_revision = detail ? detail->vertex_revision : found->vertex_revision;
-    const bool podiumPose = podium && (found->driven || (source->bones == 17 && source->vertices == 333 &&
+    const bool podiumPose = podium && ((podium==1 && found->rig) || found->driven || (source->bones == 17 && source->vertices == 333 &&
                                                        source->indices == 828 && source->material == 1));
     if (!visual || (use_normals && !last_used_normals) || last_pose != pose->matrices ||
         (!detail && found->last_podium_pose != podium)) {
@@ -818,8 +1028,10 @@ static int draw_at_lod(HdModels *models, uint32_t mesh, const HdSourceDraw *sour
                 retarget::apply(*found->rig, guest, models->retargeted, podiumPose);
             else if (found->driven)
                 retarget::apply(*found->driven, guest, models->retargeted, podiumPose);
+            else if(found->pilot==5) { models->retargeted=guest;directFit(*found,models->retargeted); }
             else
                 return guest;
+            if(podium==1 && found->pilot) celebrate(*found,guest,models->retargeted);
             return models->retargeted;
         };
         // Skinning permits the external mesh to extend past the low-poly
@@ -875,8 +1087,8 @@ extern "C" int hd_models_draw_at_lod(HdModels *models, uint32_t mesh, const HdSo
 }
 
 extern "C" int hd_models_draw_podium_pilot(HdModels *models, uint32_t mesh, const HdSourceDraw *source,
-                                          const int32_t *posed, int use_normals, HdReplacementDraw *output) {
-    return draw_at_lod(models, mesh, source, posed, nullptr, 0, 1, use_normals, true, output);
+                                          const int32_t *posed, int use_normals, unsigned place, HdReplacementDraw *output) {
+    return draw_at_lod(models, mesh, source, posed, nullptr, 0, 1, use_normals, place, output);
 }
 
 extern "C" uint32_t hd_models_capture(const char *directory, const HdSourceDraw *source) {
