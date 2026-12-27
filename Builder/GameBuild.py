@@ -20,14 +20,14 @@ EXPECTED = {
     "objc-bindings.json": "4648feffad057bebbaeffc38a0906757a9f20dc58b414ef3c1b326e45c8bb6ca",
     "graphics-menu-22.o": "5e5cf5a17b01a439f42aa84595e0f07ca58bf60569d8a5780f46b371f61fdff8",
 }
-ELF = "16bc7980963227ef6574545265c8cee481c17f7e3fb55963890fc5a1e06d3ab7"
+ELF = "1b197d4ac4101e7ceedce11807ab05a58d43258dff55896a94f494ba47513e4b"
 IMAGE = Path("out/ios-analysis/CBNK1/iFuse")
 IPA_SHA = "1694c8a249be4c062e2664b649ada70ee4fc18b4aed4db086b4ce392eff181e1"
 DEX = "1f3bdc28db97f6dd9fb8773aa36c6d5a2a27b7a08b68a4682f4c6ed128489de6"
 APK = "NitroKart3D-Android.apk"
 LIBRARY = "libifuse_startup.so"
 IMAGE_SHA = "fd8efeb2abe0ef1fc477fc4e7340f7c8ec46db2d0b25dc9f61b4d283044056b5"
-RECIPE_SHA = "315edd7a946899cba59685d1ba50c7c881cfae65aabb6fe85e6dd72cc0f640af"
+RECIPE_SHA = "3f65e7105b041ef10c90fd7f24c7d7c768f63e34a88d0880228240f559d8f287"
 NDK_TOOLS = {
     "clang.exe": "f2e1b93d9dd27b847773e7de61b00f1b49ae27eb20ba434297cc020f768a1dfb",
     "clang++.exe": "3da8eb6f49b741ab885854665f10d3793822232f133f8c0233a8a4cb32c97dc0",

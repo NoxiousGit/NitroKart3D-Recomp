@@ -916,11 +916,16 @@ static bool hd_story_guide(Runtime *rt, const uint8_t *indices, unsigned width, 
         !g->hd_model || !g->hd_model_batch || g->hd_scene_model || g->hd_hud_kind ||
         r[0] != GL_TRIANGLES || (r[14] & ~1u) != 0x67974u ||
         !(vertices == 96 || vertices == 274 || vertices == 281)) return false;
+    bool tutorial = false;
     uint32_t fp = r[7];
     for (unsigned i = 1; i <= 3; ++i) {
         const uint32_t *f = guest_memory(rt, fp, 8);
         if (!fp || (fp & 3u) || !f) return false;
-        if (i == 3 && (f[1] & ~1u) != 0x20820u) return false;
+        // GEStory renders directly. GETutorial calls GfxUtils::DrawAkuAku2D.
+        if (i == 3) {
+            tutorial = (f[1] & ~1u) == 0x27a6cu;
+            if (!tutorial && (f[1] & ~1u) != 0x20820u) return false;
+        }
         if (i < 3 && (f[0] <= fp || f[0] - fp > 16384)) return false;
         fp = f[0];
     }
@@ -985,8 +990,13 @@ static bool hd_story_guide(Runtime *rt, const uint8_t *indices, unsigned width, 
     const float size = .70f*1.50f;
     glTranslatef(0.f,1.425f*(.70f-size),0.f);
     glScalef(size,size,size);
+    // DrawAkuAku2D uses a smaller portrait viewport than Story. Align the
+    // replacement within it so the chin clears the text and the lower clip.
+    if (tutorial) drawable_viewport(g, g->view_x + g->view_width / 10,
+        g->view_y + g->hud_shift, g->view_width, g->view_height);
     COMPARE_DRAW(GL_TRIANGLES,0,(GLsizei)draw.index_count,GL_UNSIGNED_SHORT,draw.indices,0);
     glDrawElements(GL_TRIANGLES,(GLsizei)draw.index_count,GL_UNSIGNED_SHORT,draw.indices);
+    if (tutorial) drawable_viewport(g, g->view_x, g->view_y + g->hud_shift, g->view_width, g->view_height);
     glPopMatrix();
     glMatrixMode(g->matrix_mode ? g->matrix_mode : GL_MODELVIEW);
     glAlphaFuncx(g->hd_alpha_function ? g->hd_alpha_function : GL_ALWAYS,g->hd_alpha_reference);

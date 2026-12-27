@@ -1,3 +1,18 @@
+# Nitro Kart 3D Recomp 2.2.1 · Builder 1.1.8
+
+## 2.2.1 — Tutorial fixes
+
+This update improves the tutorial experience on widescreen displays and fixes several interface positioning issues.
+
+- Fixed the tutorial confirmation button position on widescreen displays.
+- Corrected the associated touch area to match the button's visual position.
+- Recentered tutorial dialogue boxes and character presentation.
+- Fixed the animated pointing hand so that it correctly targets the item button across supported aspect ratios.
+- Fixed HD model selection during tutorial dialogues when a compatible pack supplies the replacement model.
+- Preserved the original 3:2 presentation and existing Story Mode dialogue layout.
+
+Existing compatible HD packs remain supported. No HD pack update is required. Neither the Builder nor HD Standard 2.0 supplies the private character models.
+
 # Nitro Kart 3D Recomp 2.2 · Builder 1.1.7
 
 ## What's new in 2.2

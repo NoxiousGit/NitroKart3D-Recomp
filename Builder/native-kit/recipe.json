@@ -146,7 +146,7 @@
       "sha256": "6d26bd17f04d2e55996e1907976e49a3ce20d9d800493aa900cb32df430dbb0d"
     },
     "host/runtime/ifuse_eagl.inc": {
-      "sha256": "579c8f414368ce4620fb23088fcd113d2d70acd9235d764392c61de3ddbfa9b1"
+      "sha256": "f46613bce7fbf50c907413b0dd5f4b37e5c4046bf38a0023c4a007ccc7e26a7a"
     },
     "host/runtime/ifuse_frame_timer.h": {
       "sha256": "6568667e68f104b95f8285d52a328d1c07f4d9889842627cd18293f92633caaa"
@@ -164,7 +164,7 @@
       "sha256": "53cb226c070a5d8f34d496d5e4d63163bd34bb7f1339b75de0b393544b69fee6"
     },
     "host/runtime/ifuse_hd_models.inc": {
-      "sha256": "9e95d11f571e04e488c27ad3c7ecea6dcb22180a6f3c3463e8d27c209f93ca10"
+      "sha256": "28909c81ee49b0ecab6a4637e1861eb0931999b4cd42c43e19c59928ae7745f8"
     },
     "host/runtime/ifuse_hd_msaa.inc": {
       "sha256": "9ab004ae0fbb023f1a64b21d1b2beacbc1f6be3659036cfad04d47222c5dc781"
@@ -197,7 +197,7 @@
       "sha256": "398d3574926e1de4a1832e7ae608144b817c25d96958c5ac76f4ad4be319e2a3"
     },
     "host/runtime/objc_startup_runtime.c": {
-      "sha256": "f08c2f9c4959af7aa102c328171a9c957e26f87bc262085cf4abdaeb6fbcd441"
+      "sha256": "8c93c81e3b2a68d68fd0cd4f00836f0cfb3ea15ac70c3432e221d250ed4af1ae"
     }
   },
   "host": [
@@ -205,7 +205,7 @@
     "catalog\truntime/catalog.json\td5d35ddefe9ae0245280fda1b4f52491d428e84782e46b7b5f96aa305576c515",
     "object\truntime/model_visual_override.cpp\t2ff3ba36e570a776b1698a4c8e4b7202b132e4c22c0ac3d02ca5f97264f9433e",
     "object\truntime/hd_model_runtime.cpp\t7920905d73d8be05eac42994f1720ac7f0d60cde97907cb4397590d32f9a2c60",
-    "object\truntime/objc_startup_runtime.c\taf89700b9e25f928ddd66f2c98811dc101b64bae0564fbf946c2e50997e0f546",
+    "object\truntime/objc_startup_runtime.c\t77504ea89558ada1ba5b7b0fa8f352af65266d87f68219903c3e5aa86c43ddd8",
     "define\truntime/objc_startup_runtime.c\tIFUSE_GRAPHICS_PROBE",
     "define\truntime/objc_startup_runtime.c\tIFUSE_GRAPHICS_MENU",
     "define\truntime/objc_startup_runtime.c\tIFUSE_HD_EXPERIMENT",
@@ -226,13 +226,13 @@
     "header\truntime/hd_vehicle_lod.h\t3d4abed7d32af8b7500251a82b5a0b2081c40771d661304006fd6fa49003239d",
     "header\truntime/ifuse_adaptive_controls.inc\t72821d913cbde71b8c5145e468b0d5c4d6541ab6fdd648e8b92e465ad5794df4",
     "header\truntime/ifuse_audio_queue.inc\t6d26bd17f04d2e55996e1907976e49a3ce20d9d800493aa900cb32df430dbb0d",
-    "header\truntime/ifuse_eagl.inc\t579c8f414368ce4620fb23088fcd113d2d70acd9235d764392c61de3ddbfa9b1",
+    "header\truntime/ifuse_eagl.inc\tf46613bce7fbf50c907413b0dd5f4b37e5c4046bf38a0023c4a007ccc7e26a7a",
     "header\truntime/ifuse_frame_timer.h\t6568667e68f104b95f8285d52a328d1c07f4d9889842627cd18293f92633caaa",
     "header\truntime/ifuse_graphics_menu.inc\tba6f9bcf26b49bf0342fe3bc501008a690b63439ebbf9c0346775f07229bacdf",
     "header\truntime/ifuse_graphics_probe.inc\t961771e8912be0ff5f1e7054e3dfa5243739df83913631b95db48bcc56c39474",
     "header\truntime/ifuse_hd_atc.inc\tbb83bb5a2bc186f617dcf784da2e3f581fcde34f12713f929412c1e9671724fd",
     "header\truntime/ifuse_hd_hud_motion.inc\t53cb226c070a5d8f34d496d5e4d63163bd34bb7f1339b75de0b393544b69fee6",
-    "header\truntime/ifuse_hd_models.inc\t9e95d11f571e04e488c27ad3c7ecea6dcb22180a6f3c3463e8d27c209f93ca10",
+    "header\truntime/ifuse_hd_models.inc\t28909c81ee49b0ecab6a4637e1861eb0931999b4cd42c43e19c59928ae7745f8",
     "header\truntime/ifuse_hd_msaa.inc\t9ab004ae0fbb023f1a64b21d1b2beacbc1f6be3659036cfad04d47222c5dc781",
     "header\truntime/ifuse_hd_scene_registry.inc\t552eef7e96e37a654d131ed8e3613f2e81dd7ed03b186bfd52a2b9cf154d4381",
     "header\truntime/ifuse_heap.h\t1e0a90640c0a2996167ce7796101f60df8915628bf06e93b7419620dc4456a59",
@@ -245,7 +245,7 @@
     "header\truntime/include/ifuse_bindings.h\t331c9168383bdf4f94891b7a8dc1b2337c2fc5dcc835e843f726069624f780b8",
     "source\truntime/model_visual_override.cpp\tfbf6918c3811503854af80e808fb732c38d1796341bcec78ac1d05e79761ae17",
     "header\truntime/model_visual_override.hpp\t398d3574926e1de4a1832e7ae608144b817c25d96958c5ac76f4ad4be319e2a3",
-    "source\truntime/objc_startup_runtime.c\tf08c2f9c4959af7aa102c328171a9c957e26f87bc262085cf4abdaeb6fbcd441"
+    "source\truntime/objc_startup_runtime.c\t8c93c81e3b2a68d68fd0cd4f00836f0cfb3ea15ac70c3432e221d250ed4af1ae"
   ],
   "ranges": [
     [

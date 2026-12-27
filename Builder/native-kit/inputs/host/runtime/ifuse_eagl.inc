@@ -1812,6 +1812,76 @@ enum { HD_START_LIGHTS_SEEK = 2804298, HD_WOOD_BRIDGE_SEEK = 276628, HD_LARGE_PL
        HD_ADVEN_DECK_SEEK = 1273639 };
 
 // iFuse 1.7.7. Classify the caller of a group, including nested font and frame draws.
+static DisplayControlOffset adaptive_offset(const Graphics *g, unsigned control);
+
+// Logical landscape coordinates. Hor+ already centers the original canvas.
+static DisplayControlOffset tutorial_offset(Runtime *rt, const uint32_t r[16], unsigned count) {
+    Graphics *g = &rt->graphics;
+    const DisplayControlOffset zero = {0};
+    if (g->drawable_height <= g->height || !g->presentation.landscape || !g->view_width || g->hud_shift)
+        return zero;
+    const unsigned lr = r[14] & ~1u;
+    if (lr != 0x67b02 && lr != 0x67974) return zero;
+    const int center = (g->hud_margin_left - g->hud_margin_right) / 2;
+    uint32_t fp = r[7];
+    for (unsigned depth = 0; depth < 6 && fp && !(fp & 3u); ++depth) {
+        const uint32_t *f = guest_memory(rt, fp, 8);
+        if (!f) break;
+        switch (f[1] & ~1u) {
+        case 0x2573c: {
+            // The final Blit is shared with steering hints. Only the item
+            // branch saves the icon origin in r5 and uses icon state 4 or 5.
+            const uint32_t *saved = fp >= 12 ? guest_memory(rt, fp - 12, 8) : NULL;
+            if (!saved || saved[1] != (unsigned)(g->height - 66)) return zero;
+            const uint32_t *t = guest_memory(rt, saved[0], 0x6f4);
+            if (!t || (saved[0] & 3u) || t[0] != 0x8c1d8 || (t[0x6f0/4] != 4 && t[0x6f0/4] != 5)) return zero;
+            return adaptive_offset(g, DISPLAY_BOTTOM_ITEM);
+        }
+        case 0x25ab8: // renderInfoText, including window and glyphs
+        case 0x251b8: // renderAkuAkuMask
+            // DrawCrashWindow uses a 244-wide window at (width - 240)/2.
+            return (DisplayControlOffset){center - 2, 0};
+        case 0x25218: { // DrawAkuAku2D from renderQuickMessage. Saved r10 is GETutorial.
+            const uint32_t *saved = fp >= 20 ? guest_memory(rt, fp - 20, 4) : NULL;
+            const uint32_t *t = saved ? guest_memory(rt, *saved, 0x6d4) : NULL;
+            if (!t || (saved[0] & 3u) || t[0] != 0x8c1d8) return zero;
+            if (g->hint_frame != g->presentation_count || !g->hint_id) {
+                // The mask precedes the text. Measure a new localized message
+                // offscreen for one frame, then move all its lines together.
+                const uint32_t id = t[0x6d0/4] + 1;
+                g->hint_right = g->hint_id == id ?
+                    (g->hint_extent ? g->hint_extent : g->height - (g->height / 4 - 64)) : 0;
+                g->hint_extent = 0;
+                g->hint_id = id;
+                g->hint_frame = g->presentation_count;
+            }
+            // fall through
+        }
+        case 0x252f4: {
+            if (g->hint_frame != g->presentation_count || !g->hint_id) return zero;
+            if ((f[1] & ~1u) == 0x252f4 && count && count <= 256 &&
+                g->vertices.type == GL_FIXED && g->vertices.components == 2 && g->vertices.stride == 16) {
+                // PFNT places landscape X in the first Q16 clip coordinate.
+                const int32_t *v = guest_readable_memory(rt, g->vertices.address, count * 16);
+                for (unsigned i = 0; v && i < count; ++i) {
+                    if (v[4*i] < -65536 || v[4*i] > 65536) continue;
+                    const int x = ((v[4*i] + 65536) * g->height + 65536) / 131072;
+                    if (x > g->hint_extent) g->hint_extent = x;
+                }
+            }
+            const int left = g->height / 4 - 64;
+            const int dx = g->hint_right ? center + (g->height - left - g->hint_right) / 2 : g->drawable_height;
+            return (DisplayControlOffset){dx, 0};
+        }
+
+        }
+        if (f[0] <= fp || f[0] - fp > 16384) break;
+        fp = f[0];
+    }
+    return zero;
+}
+
+
 // The guest uses r7 as frame pointer. Only inspect validated ascending frames.
 static int story_anchor(Runtime *rt, const uint32_t r[16]) {
     Graphics *g = &rt->graphics;
@@ -1840,6 +1910,7 @@ static int story_anchor(Runtime *rt, const uint32_t r[16]) {
         case 0x219a0:
             if (!lap) return 0;
             right = true; box = display_lap_group(); break;
+        case 0x25aec: // GETutorial::render after GameEngine::renderOkButton
         case 0x20a28:
             right = confirm = true; box = (DisplayControlBounds){0, 276, 48, 320}; break;
         }
@@ -2925,8 +2996,10 @@ static bool dispatch_eagl_import(Runtime *rt, uint32_t pc) {
             }
 #endif
 #ifdef IFUSE_HD_MODERN
-            const int anchor = story_anchor(rt, r);
+            const DisplayControlOffset tutorial = tutorial_offset(rt, r, 0);
+            const int anchor = tutorial.x ? -tutorial.x : story_anchor(rt, r);
             if (anchor) set_wide_hud_shift(g, anchor);
+            if (tutorial.y) drawable_viewport(g, g->view_x - tutorial.y, g->view_y + anchor, g->view_width, g->view_height);
             GLfloat hd_saved_projection[16];
             const bool hd_projection = hd_hud_projection_begin(g, hd_saved_projection);
 #endif
@@ -2979,6 +3052,7 @@ static bool dispatch_eagl_import(Runtime *rt, uint32_t pc) {
 #ifdef IFUSE_HD_MODERN
             hd_hud_projection_end(g, hd_projection, hd_saved_projection, r[2] > 0);
             if (anchor) set_wide_hud_shift(g, 0);
+            else if (tutorial.y) drawable_viewport(g, g->view_x, g->view_y, g->view_width, g->view_height);
 #endif
 #if GUEST_WIDE_HUD_RIGHT && defined(IFUSE_SCENE_CADENCE) && defined(IFUSE_ADAPTIVE_CONTROLS)
             if (results_ok) set_wide_hud_shift(g, results_previous_shift);
@@ -3021,8 +3095,10 @@ static bool dispatch_eagl_import(Runtime *rt, uint32_t pc) {
             }
             if (r[1] && !frame_arrays_cover(rt, 0, maximum + 1)) return false;
 #ifdef IFUSE_HD_MODERN
-            const int anchor = story_anchor(rt, r);
+            const DisplayControlOffset tutorial = tutorial_offset(rt, r, r[1] ? maximum + 1 : 0);
+            const int anchor = tutorial.x ? -tutorial.x : story_anchor(rt, r);
             if (anchor) set_wide_hud_shift(g, anchor);
+            if (tutorial.y) drawable_viewport(g, g->view_x - tutorial.y, g->view_y + anchor, g->view_width, g->view_height);
             GLfloat hd_saved_projection[16];
             const bool hd_projection = hd_hud_projection_begin(g, hd_saved_projection);
             uint8_t hd_colors[256][4];
@@ -3061,6 +3137,7 @@ static bool dispatch_eagl_import(Runtime *rt, uint32_t pc) {
             if (hd_original_colors) glColorPointer(4, GL_UNSIGNED_BYTE, (GLsizei)g->colors.stride, hd_original_colors);
             hd_hud_projection_end(g, hd_projection, hd_saved_projection, r[1] > 0);
             if (anchor) set_wide_hud_shift(g, 0);
+            else if (tutorial.y) drawable_viewport(g, g->view_x, g->view_y, g->view_width, g->view_height);
 #endif
             GLenum error = glGetError();
             if (error) {

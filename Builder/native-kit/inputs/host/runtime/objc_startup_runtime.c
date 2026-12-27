@@ -369,6 +369,8 @@ typedef struct {
     bool hd_fairy_rail_submitted;
     uint32_t hd_mask_mesh, hd_mask_frame;
     uint32_t guide_mesh, guide_frame, guide_next;
+    uint32_t hint_frame, hint_id;
+    int hint_extent, hint_right;
     float guide_vertices[1778*8];
     unsigned hd_mask_next_material;
     bool hd_scene_model;

@@ -1,3 +1,18 @@
+# Nitro Kart 3D Recomp 2.2.1 · Builder 1.1.8
+
+## 2.2.1 — Corrections du didacticiel
+
+Cette mise à jour améliore l’expérience du didacticiel sur les écrans larges et corrige plusieurs problèmes de positionnement de l’interface.
+
+- Correction de la position du bouton de validation du didacticiel en plein écran élargi.
+- Correction de sa zone tactile pour correspondre à sa position visuelle.
+- Recentrage des dialogues et de la présentation des personnages.
+- Correction de la main animée afin qu’elle indique correctement le bouton objet sur les formats d’écran pris en charge.
+- Correction de la sélection du modèle HD pendant les dialogues du didacticiel lorsqu’un pack compatible fournit le modèle de remplacement.
+- Conservation de la présentation originale en 3:2 et du positionnement des dialogues du mode Histoire.
+
+Les packs HD compatibles existants restent utilisables. Aucune mise à jour du pack HD n’est nécessaire. Ni le Builder ni HD Standard 2.0 ne fournissent les modèles privés des personnages.
+
 # Nitro Kart 3D Recomp 2.2 · Builder 1.1.7
 
 ## Nouveautés de la version 2.2
